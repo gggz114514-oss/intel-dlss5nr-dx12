@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "verified_on": "2026-11-28",
+  "policy": "The clean distribution contains no external binaries or weights. Imports are local-only; local cache receipts record SHA256, not publisher authentication. A URL is a release/source page, not a pinned compatible binary.",
+  "dependencies": [
+    {
+      "id": "nr-weights", "label": "Intel NR offline weights",
+      "purpose": "Optional. Import nvngx_dlssnr.dll or an archive containing it. Only weight data is read; the DLL is never loaded or executed. 310.8.0.0 enables Full only; 310.9.16.0 enables Full and Small. Requires the separately imported project-custom OptiScaler for Intel NR.",
+      "url": "https://github.com/NVIDIA/DLSS", "cache": "nr-intel", "routes": ["optiscaler", "reshade", "vulkan", "dx9", "capture"], "optional": true,
+      "source_note": "This page does not promise that a supported historical version is currently downloadable. Use a legally obtained local copy matching one of the extractor hashes.",
+      "models": [
+        {"version": "310.8.0.0", "profile": "full", "sha256": "8270b350cd82de5ce89806872cdd6b6a9249b80836b91bbeb3573470744cc206"},
+        {"version": "310.8.0.0", "profile": "full", "sha256": "e16bcf15e16e13f527491cdf7845b2fe6521a738d8f7c9c721866a8496e1fc8e"},
+        {"version": "310.9.16.0", "profile": "both", "sha256": "2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f"}
+      ]
+    },
+    {
+      "id": "optiscaler-official", "label": "Official OptiScaler (SR/FG)", "purpose": "Optional SR/FG control panel. Official releases are not the project-custom Intel NR build; choosing this variant disables Intel NR weight prompting.",
+      "url": "https://github.com/optiscaler/OptiScaler/releases", "cache": "deps/optiscaler-official/x64", "routes": ["optiscaler", "reshade", "vulkan", "dx9", "capture"], "optional": true, "kind": "files", "files": [{"name": "OptiScaler.dll", "bits": "64"}]
+    },
+    {
+      "id": "optiscaler-custom", "label": "Project-custom OptiScaler (Intel NR + SR/FG)", "purpose": "Optional. Import the project-custom OptiScaler.dll from a separately obtained local candidate. Its Intel NR extension is not provided by the official upstream release. No OptiScaler binary is redistributed here.",
+      "url": null, "source_note": "No verified public release URL exists for this local project-custom candidate. Obtain it separately from the project owner and import locally.", "cache": "deps/optiscaler-custom/x64", "routes": ["optiscaler", "reshade", "vulkan", "dx9", "capture"], "optional": true, "kind": "files", "files": [{"name": "OptiScaler.dll", "bits": "64"}]
+    },
+    {
+      "id": "fsr4-xmx", "label": "FSR 4 Intel XMX build (reserved import)", "purpose": "Optional FSR4 only. Import an independently obtained compatible Intel-XMX amd_fidelityfx_upscaler_dx12.dll. Presence/PE validation does not prove an Intel-XMX implementation; compatibility still requires runtime verification.",
+      "url": null, "source_note": "Reserved official/release URL: unpublished or not verified as an Intel-XMX binary. No download URL has been invented. The AMD SDK page below is a reference, not an Intel-XMX download claim.", "supplementary_url": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK", "cache": "deps/fsr/x64", "routes": ["optiscaler", "reshade", "vulkan", "dx9", "capture"], "optional": true, "kind": "files", "files": [{"name": "amd_fidelityfx_upscaler_dx12.dll", "bits": "64"}]
+    },
+    {
+      "id": "xess", "label": "Intel XeSS SR runtime", "purpose": "Optional XeSS super resolution. Select libxess.dll beside matching x64 igxess.dll, XeFX.dll and XeFX_Loader.dll, or select an archive containing all four.",
+      "url": "https://github.com/intel/xess/releases", "cache": "deps/xess/x64", "routes": ["optiscaler", "reshade", "vulkan", "dx9", "capture"], "optional": true, "kind": "files", "files": [{"name": "libxess.dll", "bits": "64"}, {"name": "igxess.dll", "bits": "64"}, {"name": "XeFX.dll", "bits": "64"}, {"name": "XeFX_Loader.dll", "bits": "64"}]
+    },
+    {
+      "id": "xefg", "label": "Intel XeFG / XeLL runtimes", "purpose": "Optional frame generation. Select libxess_fg.dll with libxell.dll beside it, or a ZIP with one compatible x64 pair.",
+      "url": "https://github.com/intel/xess/releases", "cache": "deps/xefg/x64", "routes": ["optiscaler", "reshade", "vulkan", "dx9", "capture"], "optional": true, "kind": "files", "files": [{"name": "libxess_fg.dll", "bits": "64"}, {"name": "libxell.dll", "bits": "64"}]
+    },
+    {
+      "id": "reshade", "label": "ReShade 6.x Full Add-on runtime", "purpose": "Optional ReShade injection route only. Export the correct Full Add-on DLL as ReShade64.dll or ReShade32.dll first, then import DLL/ZIP. The installer does not run ReShade Setup.",
+      "url": "https://reshade.me/#download", "cache": "deps/reshade/x{bits}", "routes": ["reshade", "vulkan", "dx9"], "optional": true, "kind": "files", "files": [{"name": "ReShade{bits}.dll", "bits": "target"}]
+    },
+    {
+      "id": "reshade-shaders", "label": "ReShade common shader includes", "purpose": "Optional guide shader headers. Select ReShade.fxh with ReShadeUI.fxh beside it or their source ZIP. No external shader code is included in the clean package.",
+      "url": "https://github.com/crosire/reshade-shaders", "cache": "deps/reshade-shaders", "routes": ["reshade", "vulkan", "dx9"], "optional": true, "kind": "files", "files": [{"name": "ReShade.fxh", "bits": "0"}, {"name": "ReShadeUI.fxh", "bits": "0"}]
+    },
+    {
+      "id": "feed-shader", "label": "Optional companion DLSS5_Feed.fx", "purpose": "Optional explicit MV/depth guide effect. Import a separately obtained local companion shader; no copy of the historical shader is redistributed. When absent, the owned addon fallback sends color, zero motion and fixed depth.",
+      "url": null, "source_note": "Historical companion shader provenance is ambiguous; no public source/download attribution is claimed. Supply a separately authorized local FX/ZIP, or skip it.", "cache": "deps/feed-shader", "routes": ["reshade", "vulkan", "dx9"], "optional": true, "kind": "files", "files": [{"name": "DLSS5_Feed.fx", "bits": "0"}]
+    },
+    {
+      "id": "vort-motion", "label": "vort_Motion.fx optical flow", "purpose": "Optional ReShade motion vectors. Import vort_Motion.fx with its Includes directory beside it, or the source ZIP; .fx/.fxh resources are preserved together.",
+      "url": "https://github.com/vortigern11/vort_Shaders", "cache": "deps/vort-motion", "routes": ["reshade", "vulkan", "dx9"], "optional": true, "kind": "shaders", "anchor": "vort_Motion.fx", "files": [{"name": "vort_Motion.fx", "bits": "0"}, {"name": "Includes/vort_Defs.fxh", "bits": "0"}, {"name": "Includes/vort_MotionUtils.fxh", "bits": "0"}]
+    },
+    {
+      "id": "rest", "label": "REST optional HUD compatibility addon", "purpose": "Optional pre-UI/Mask compatibility; game-specific configuration remains user-supplied.",
+      "url": "https://github.com/4lex4nder/ReshadeEffectShaderToggler/releases", "cache": "deps/rest/x{bits}", "routes": ["reshade", "vulkan", "dx9"], "optional": true, "kind": "files", "files": [{"name": "ReshadeEffectShaderToggler.addon", "bits": "target"}]
+    },
+    {
+      "id": "shader-toggler", "label": "ShaderToggler optional HUD compatibility addon", "purpose": "Optional shader groups. Import the matching x86/x64 release; recent releases may only support x64.",
+      "url": "https://github.com/FransBouma/ShaderToggler/releases", "cache": "deps/shader-toggler/x{bits}", "routes": ["reshade", "vulkan", "dx9"], "optional": true, "kind": "files", "files": [{"name": "ShaderToggler.addon{bits}", "bits": "target"}]
+    },
+    {
+      "id": "vulkan-loader", "label": "Local Vulkan Loader", "purpose": "Optional Vulkan/DX9-via-DXVK route only. Import a compatible x86/x64 vulkan-1.dll; no system driver, loader, registry or global environment is modified.",
+      "url": "https://github.com/KhronosGroup/Vulkan-Loader", "supplementary_url": "https://vulkan.lunarg.com/sdk/home#windows", "cache": "deps/vulkan/x{bits}", "routes": ["vulkan", "dx9"], "optional": true, "kind": "files", "files": [{"name": "vulkan-1.dll", "bits": "target"}]
+    },
+    {
+      "id": "dxvk", "label": "DXVK DX9 translation", "purpose": "Optional DX9 route only. Import d3d9.dll with dxgi.dll beside it, or an archive of the matching architecture. If system tar.exe cannot unpack the upstream .tar.gz, extract it locally and select d3d9.dll.",
+      "url": "https://github.com/doitsujin/dxvk/releases", "cache": "deps/dxvk/x{bits}", "routes": ["dx9"], "optional": true, "kind": "files", "files": [{"name": "d3d9.dll", "bits": "target"}, {"name": "dxgi.dll", "bits": "target"}]
+    },
+    {
+      "id": "portable-obs", "label": "Dedicated portable OBS with capture bridge", "purpose": "Optional external capture primary channel. Import the dedicated compatible toolkit ZIP containing obs/runtime/bin/64bit/obs64.exe, obs/runtime/obs-plugins/64bit/xess-obs-bridge.dll and runtime resources. Generic OBS alone does not include the bridge. Skipping selects WGC.",
+      "url": "https://github.com/gggz114514-oss/XeSS-Realtime-Toolbox/releases", "supplementary_url": "https://obsproject.com/download", "cache": "deps/obs/runtime", "routes": ["capture"], "optional": true, "kind": "obs", "files": [{"name": "bin/64bit/obs64.exe", "bits": "64"}, {"name": "obs-plugins/64bit/xess-obs-bridge.dll", "bits": "64"}]
+    },
+    {
+      "id": "video-player", "label": "Portable MPC-HC video player (optional)", "purpose": "Optional built-in enhanced video player (Route 2 ReShade + OptiHost + HDR10 PQ / VSR). Import MPC-HC x64 portable ZIP or mpc-hc64.exe with its portable files.",
+      "url": "https://github.com/clsid2/mpc-hc/releases", "cache": "deps/video-player", "routes": ["reshade", "capture"], "optional": true, "kind": "player", "files": [{"name": "mpc-hc64.exe", "bits": "64"}]
+    },
+    {
+      "id": "vc-runtime", "label": "Microsoft Visual C++ runtime prerequisite", "purpose": "System prerequisite where the built host/addon imports MSVC runtime DLLs. Install the matching official runtime separately; no CRT DLLs or redistributable installer is shipped or run by this script.",
+      "url": "https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/", "cache": null, "routes": [], "optional": true, "kind": "prerequisite", "files": []
+    }
+  ]
+}

@@ -28,7 +28,7 @@ host/include/ngx/
 *.ini.bak
 
 # Local runtime import caches and offline weights
-deps/
-nr-intel/*/assets/cold/*
-!deps/.gitkeep
-!nr-intel/*/assets/cold/.gitkeep
+/deps/
+/nr-intel/*/assets/cold/*
+!/deps/.gitkeep
+!/nr-intel/*/assets/cold/.gitkeep
