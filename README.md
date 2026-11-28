@@ -1,77 +1,117 @@
-# Intel DLSS5 NR — DX12 Universal
+# Intel DLSS5 NR — DX12 Universal / Intel NR Suite
 
-**[v0.8.0-suite preview](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.0-suite)** introduces the **Intel NR Suite** clean local-import candidate: adds the `Intel-NR-Manager.cmd` graphical game/player scanner & manager, multi-route installation/rollback (`optiscaler`, `reshade`, `vulkan`, `dx9`, `capture`), and the built-in enhanced video player (MPC-HC + ReShade + `OptiHost` with root-window focus matching and direct `Insert` / `Ctrl+Shift+F10` menu-key delivery fixes). Both the release archive and added source tree ship zero third-party binaries and zero model weights; external dependencies are imported locally at runtime. See [source/intel-nr-suite/README.md](source/intel-nr-suite/README.md).
+[中文说明](README.zh-CN.md) · [Download v0.8.0-suite Clean Release](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.0-suite) · [Release Notes](RELEASE-NOTES.md) · [Suite Source Guide](source/intel-nr-suite/README.md)
 
-**[v0.7.3 preview](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.7.3)** fixes the B580-only NR device check. Arc B570 has been verified in user testing. The unified installer adds a standalone **Test Offline NR** button for Full and Small.
+**[v0.8.0-suite preview](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.0-suite)** delivers the **Intel NR Suite** clean local-import release candidate built around the **v0.8 / v0.8.1 Arc BMG Level Zero ESIMD backend** (`Intel-NR-Suite.zip`, `38` files, `2,248,832` bytes):
 
-Vulkan NR Full and Small for Intel Arc, integrated into OptiScaler. The current pre-release is **v0.7.2** and includes FSR XMX and frame generation dependencies.
+- **Clean & Weight-Free Distribution**: Zero third-party binaries, external shaders, or model weights are bundled in either the release archive or added source tree (`nr-intel/*/assets/cold` stay empty); external dependencies are imported locally at runtime.
+- **Unified Graphical Manager & Multi-Route Support**: Dark WPF `Intel-NR-Manager.cmd` scanner & manager with compatibility warnings, **Route 1 (Native DX12)**, **Route 2 (ReShade DX10–12 / Vulkan / DX9 via DXVK + built-in MPC-HC enhanced video player)**, **Route 3 (OBS / WGC 1:1 external window capture)**, manifest-tracked uninstall, and local log collection.
+- **v0.8.1 Dynamic Routing & Arbitrary Height**: Replaces static per-resolution graph JSON and Vulkan SPV with runtime geometry routing, arbitrary free-height slider support (`600` / `720` / `900`, etc.), and fixed universal `NR → SR` ordering.
 
-[Download v0.7.2 ZIP](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/download/archive-v0.7.2-controls/Intel-NR-Unified-v0.7.2-controls.zip) · [Release notes](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/archive-v0.7.2-controls) · [中文说明](README.zh-CN.md)
+> **Hardware Roadmap**: `v0.8.0-suite` integrates the verified **Arc B580 (BMG)** backend (plus B570 support verified in `v0.7.3`). **Arc B390 (`Xe3 / Panther Lake`)** backend integration is planned for the next milestone.
 
-## Install and uninstall
+---
 
-1. Fully extract the ZIP and exit the game.
-2. Open **Setup.cmd** and select the game's DX12 rendering executable. Enhanced ASI is the default. Built-in spoofing is also available with the same host and models.
-3. Select **Inspect & Install** and review the confirmation. For removal, use **Inspect & Uninstall** in the same window. The completion dialog shows the backup and log folder under `intel-nr-backups`.
-4. Launch the game, enable upscaling and press **Insert** for the Intel NR panel.
+## Install, Routes & Built-in Video Player
 
-Windows 10/11 x64 and a compatible Intel GPU driver are required. The measured platform is Arc B580. [Full installation guide](INSTALL.md)
+1. Extract `Intel-NR-Suite.zip` completely and exit target games/players normally before installing or uninstalling.
+2. Launch **`Intel-NR-Manager.cmd`** for the graphical manager, or invoke `Install-IntelNR.ps1` directly (`-ImportsJson <local-paths.json> -NonInteractive` supported).
+3. Import local dependencies as prompted for the chosen route (each import can be skipped; see `deps/README-DEPS.txt` and `deps/deps-sources.json` inside the ZIP):
 
-| Game | Rendering executable |
+| Route | Target Scenario | Menu / Entry Point |
+| --- | --- | --- |
+| **Route 1 (`optiscaler`)** | Native x64 DirectX 12 games | `Insert` opens OptiScaler menu |
+| **Route 2 (`reshade` / `vulkan` / `dx9`)** | ReShade DX10/11/12, Vulkan Layer, DX9 via DXVK, plus **built-in enhanced video player** (MPC-HC + ReShade + `OptiHost`) | `Home` opens ReShade; `Insert` (or `Ctrl+Shift+F10` in the player) opens OptiScaler |
+| **Route 3 (`capture`)** | 1:1 external window capture (dedicated portable OBS bridge or WGC fallback) | `OptiHostLauncher.exe` or `--hwnd` / `--title` |
+| **Uninstall & Diagnostics (`remove` / `logs`)** | Manifest-tracked (`F/D/B/L`) safe restore and local diagnostic ZIP export | `Install-IntelNR.ps1 -Route remove` / `-Route logs` |
+
+---
+
+## v0.8 / v0.8.1 Full-Resolution NR Measurements (Arc B580)
+
+All measurements below were captured on **Intel Arc B580** across **7 frames (GPU median)** through the `D3D12 Prepare → Level Zero ESIMD AOT bmg.zebin → D3D12 Recover` pipeline (including cross-API sync; Full runs `217` kernel dispatches / `37` symbols per frame, Small runs `107` dispatches / `42` symbols) and frame-compared against `v0.7.3` (**42/42 frames**):
+
+### 1. Full-Resolution GPU Timings & Numerical Fidelity (Arc B580)
+
+| Model & Input Path | Measured Network Size | Prepare | Network (L0) | Recover | Total GPU Chain | v0.8.1 vs v0.8 Bit-Exact | Min PSNR vs v0.7.3 | Min SSIM |
+| --- | --- | ---: | ---: | ---: | ---: | :---: | ---: | ---: |
+| **Full `1280×720` Native** | `1280×720` | `0.071 ms` | `8.735–8.858 ms` | `0.059 ms` | **`9.105–9.397 ms`** | `7/7` (`0 FP16 ULP`) | `73.784 dB` | `0.999979` |
+| **Small `1280×720` Native** | `1280×720` | `0.072 ms` | `5.076–5.092 ms` | `0.058 ms` | **`5.462–5.515 ms`** | `7/7` (`0 FP16 ULP`) | `80.915 dB` | `0.999992` |
+| **Full `1920×1080` Native** | `1920×1080` | `0.221 ms` | `18.407–18.617 ms` | `0.199 ms` | **`19.284–19.425 ms`** | `7/7` (`0 FP16 ULP`) | `74.913 dB` | `0.999981` |
+| **Small `1920×1080` Native** | `1920×1080` | `0.221 ms` | `11.076–11.123 ms` | `0.198 ms` | **`11.735–11.770 ms`** | `7/7` (`0 FP16 ULP`) | `80.854 dB` | `0.999992` |
+| **Full `2560×1440 → 720p`** (`v0.8.1`) | `1280×720` | `0.466 ms` | — | `0.374 ms` | **`9.804 ms`** | `7/7` (`0 FP16 ULP`) | `77.993 dB` | `0.999988` |
+| **Small `2560×1440 → 720p`** (`v0.8.1`) | `1280×720` | `0.467 ms` | — | `0.373 ms` | **`6.127 ms`** | `7/7` (`0 FP16 ULP`) | `80.310 dB` | `0.999992` |
+| **Full / Small `2560×1440 → 600p`** | `1067×600` | — | — | — | Host passed | `7/7` (`0 FP16 ULP`) | — | — |
+| **Full / Small `2560×1440 → 900p`** | `1600×900` | — | — | — | Host passed | `7/7` (`0 FP16 ULP`) | — | — |
+| **Full / Small `1920×1080 → 600p`** | `1067×600` | — | — | — | Host passed | `7/7` (`0 FP16 ULP`) | — | — |
+
+> Note: `v0.7.3` restricted selectable heights to `{0, 360, 480, 540, 720}`, so `600p` and `900p` free-height cases were bit-verified against `v0.8` (`42/42` frames exact, `0 FP16 ULP`).
+
+### 2. v0.8.1 Scale Shader & Chain Speedup (Arc B580 `1440p → 720p`)
+
+| Model | Stage | v0.8 ms | v0.8.1 ms | Delta |
+| --- | --- | ---: | ---: | ---: |
+| **Full** | Prepare | `0.767` | `0.466` | **`-39.3%`** |
+| **Full** | Recover | `1.335` | `0.374` | **`-72.0%`** |
+| **Full** | Total GPU Chain | `11.008` | `9.804` | **`-10.9%`** |
+| **Small** | Prepare | `0.766` | `0.467` | **`-39.1%`** |
+| **Small** | Recover | `1.328` | `0.373` | **`-71.9%`** |
+| **Small** | Total GPU Chain | `7.592` | `6.127` | **`-19.3%`** |
+
+### 3. Lifecycle, Pacing & Live Capture Checks (Arc B580)
+
+- **Lifecycle Matrix**: `6/6` passed (`Full→Small`, `Small→Full`, `Full resize 720p→540p→720p`, `Small resize`, command-list replay, local structure & `1–4×` residual extrapolation).
+- **Synthetic Concurrent Pacing** (Arc B580, ~`7 ms` scene load, 120 frames, `CPU Event + per-slot buffer isolation`):
+  - **Small (default candidate)**: **`79.54 FPS`** (`12.572 ms` avg, `p95 12.809 ms`, `p99 12.941 ms`, 0 UI extra) / **`76.86 FPS`** (`13.011 ms` avg, `p95 13.348 ms`, `p99 13.449 ms`, 2 UI extra), max gate `39.791 ms`, `0` spikes `>100 ms`, `0` bypasses.
+  - **Full**: **`60.61 FPS`** (`16.499 ms` avg, 0 UI extra) / **`60.34 FPS`** (`16.572 ms` avg, 2 UI extra), `0` spikes `>100 ms`.
+  - *Scope note: Synthetic workloads exclude live swapchain Present, XeFG, and game scenes.*
+- **First-Round External Capture Live Check** (Arc B580, driver `32.0.101.9150`, `1280×720 @ 30 FPS SDR`, custom OptiScaler + `310.8.0.0 Full` + XeFG):
+  - **WGC** keyed-mutex fix sustained ~`30 FPS` output (`300` DXGI presents over a 5 s steady window, exit code `0`) with `Insert` menu, NR Full, and XeFG active; **OBS** capture automatically fell back to WGC when resized from `1280×720` to `960×540` with AMD Optical Flow rebuild (exit code `0`).
+- **Remaining Validation**: Full in-game DX12 gameplay benchmarks with the latest suite, ReShade cross-API paths, Vulkan Layer live runs, and live player hotkey testing remain to be verified locally after importing dependencies.
+
+---
+
+## NR Controls & Tested Game References
+
+- Supports **Full** (`310.8.0.0` / `310.9.16.0`) and **Small** (`310.9.16.0`), native or free-height internal processing (`NR → SR`), Classic/Natural/Cinematic styles, and **1–4× residual extrapolation**.
+
+Reference DX12 rendering executables tested in earlier `v0.7.3` / `v0.4.0` releases ([full guide](INSTALL.md)):
+
+| Game | Rendering Executable |
 | --- | --- |
 | Where Winds Meet CN | `Engine/Binaries/Win64rh/yysls.exe` |
 | Cyberpunk 2077 | `bin/x64/Cyberpunk2077.exe` |
 | The Witcher 3 next-gen | `bin/x64_dx12/witcher3.exe` |
 
-These three games were tested with the earlier host and routing. Other DX12 games can be selected. The v0.7.2 host build and installer checks passed. In-game verification of the updated controls is pending.
+---
 
-## NR controls
+## Special Thanks & Licensing
 
-Choose Full or Small and native, 720p, 540p, 480p or 360p NR processing. The default is Full, native and Classic. Enable **Residual extrapolation**, enter a multiplier from **1 to 4** and press Enter. Fresh settings prefill 2 and start with extrapolation off. Save settings to retain both values.
+- **[mochizuki0323 / DLSSNR-AMD (望月)](https://github.com/mochizuki0323/DLSSNR-AMD)** — model unpacking, network organization, and producer/consumer layouts (MIT).
+- **[TheAutomatic / dlss-5-amd-project](https://github.com/TheAutomatic/dlss-5-amd-project)** — OptiScaler universal host, contracts, and panel integration (GPL-3.0).
+- **Additional Intel NR Suite Open-Source Foundations** (`source/intel-nr-suite/`): `OptiCaptureHost` (MK-JH, GPL-3.0), `Magpie / Magpie Experimental` capture pacing & guidance logic (GPL-3.0), `ReShade SDK` (BSD-3-Clause), `AMD FidelityFX Optical Flow v2.3.0` (MIT), and `MinHook` (BSD-2-Clause).
 
-The installer includes the matched host, Vulkan runtime, model assets and SR/FG dependencies. [Third-party notices](LICENSES.md)
+See [LICENSES.md](LICENSES.md), [source/intel-nr-suite/THIRD-PARTY-NOTICES.txt](source/intel-nr-suite/THIRD-PARTY-NOTICES.txt), and [Attribution](docs/optimization/AMD-ATTRIBUTION.md). Community project with no vendor endorsement.
 
-## Versions and source
+---
 
-The archive contains each version's installer, matching source materials and verification status. The repository's root `Install-NR.cmd` uses the pinned v0.4.0 package.
+## Earlier Releases & Historical Screenshots (v0.7.x / v0.4.0)
 
-[Iteration archive](docs/ITERATION-ARCHIVE.md) · [Source snapshots](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/tree/archive/iterations-20261107) · [v0.4.0 release](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.4.0-dx12)
+- Release history: [v0.7.3 preview](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.7.3) · [v0.7.2 release](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/archive-v0.7.2-controls) · [v0.4.0 release](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.4.0-dx12) · [Iteration archive](docs/ITERATION-ARCHIVE.md) · [Source snapshots](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/tree/archive/iterations-20261107)
 
-## Special thanks: two AMD community projects
-
-- **[mochizuki0323 / DLSSNR-AMD (望月)](https://github.com/mochizuki0323/DLSSNR-AMD)**: model unpacking, network organization, producer/consumer layouts and input-processing reference for the Vulkan backend.
-- **[TheAutomatic / dlss-5-amd-project](https://github.com/TheAutomatic/dlss-5-amd-project)**: the OptiScaler host, game input contracts, submission/resource lifetime and panel integration used as the base of this universal bridge.
-
-Their licenses remain distinct: MIT for the Mochizuki source, GPL-3.0 for the derived OPT host, and each dependency’s own terms. This is a community project, with no AMD/Intel/NVIDIA endorsement. [Attribution](docs/optimization/AMD-ATTRIBUTION.md).
-
-## v0.7.2 installer preview
+### Historical v0.7.2 Installer & Witcher 3 Extrapolation Previews
 
 ![Bilingual installer rendered from the v0.7.2 package](docs/images/installer-v0.7.2.png)
-
-The Witcher 3 Small, NR off and Full screenshots are from the v0.4.0 period, with frame generation disabled. [Historical comparison](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/blob/eaf0ce5acab9cc51b4e02bb06a0ac9480cab5225/README.md#the-witcher-3-comparison)
-
-## The Witcher 3 DX12 extrapolation comparison
-
-User-provided v0.7.2 gameplay screenshots. One layer uses 1× residual and two layers use 2× extrapolation. Each runs one NR inference. FPS overlays show instantaneous readings.
 
 | Model | One layer (1×) | Two layers (2×) |
 | --- | --- | --- |
 | Full | ![Full 1×](docs/images/witcher3-v072-full-1x.png) | ![Full 2×](docs/images/witcher3-v072-full-2x.png) |
 | Small | ![Small 1×](docs/images/witcher3-v072-small-1x.png) | ![Small 2×](docs/images/witcher3-v072-small-2x.png) |
 
-## Offline validation of the models included in v0.7.2
+---
 
-Arc B580 at 1280×720 NR input. These are November 6 paired GPU timings against each model's own previous build.
+## Development & Diagnostics
 
-| Model | Including history | Standard GPU interval |
-| --- | --- | --- |
-| Sealed Full `62d438f6` | 15.0367 → 15.0030 ms | 14.9603 → 14.9961 ms |
-| Bundled Small `3b35fb14` | 10.3179 → 8.9284 ms | 10.1643 → 8.9208 ms |
+- [Intel NR Suite Source & Build Guide](source/intel-nr-suite/README.md) · [DX12 Host Source & Build](docs/DX12-DEVELOPMENT.md) · [Small GPU-hang Investigation](docs/optimization/SMALL-GPU-HANG-20261103.md) · [Iteration Archive](docs/ITERATION-ARCHIVE.md) · [Porting](PORTING.md) · [Recovery](docs/RECOVERY.md) · [Index](docs/INDEX.md)
 
-The bundled Full is the older CRT compatibility build `7fc56d5a`. All 35 frames across five media cases matched the sealed build bit for bit. Separate performance measurements for the compatibility build and in-game frame rates are pending. The ZIP contains the validation reports under `VALIDATION/FP16-Next`. [v0.7.2 release](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/archive-v0.7.2-controls)
-
-## Development and diagnostics
-
-[Source/build instructions](docs/DX12-DEVELOPMENT.md) · [Small GPU-hang investigation](docs/optimization/SMALL-GPU-HANG-20261103.md) · [Current packages and source](docs/ITERATION-ARCHIVE.md) · [Other-game integration](PORTING.md) · [Experiment tools](tools/experiments/README.md) · [Recovery](docs/RECOVERY.md) · [Index](docs/INDEX.md)
-
-Run **Collect-Logs.cmd** to export diagnostics locally. Review the archive before sharing it; include GPU/driver, game, model, NR resolution and reproduction steps. No automatic upload, saves or captured frames are included.
+Use the diagnostic ZIP export route (or legacy `Collect-Logs.cmd`) to collect logs locally for troubleshooting. Logs are never uploaded automatically and contain no game saves or captured frames.

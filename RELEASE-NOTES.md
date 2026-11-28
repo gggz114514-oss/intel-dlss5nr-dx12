@@ -2,10 +2,16 @@
 
 ## [v0.8.0-suite](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.0-suite)
 
-- 发布 **Intel NR Suite** 纯洁净集成分发候选包（`Intel-NR-Suite.zip`，`38` 个文件，`2,248,832` 字节；零第三方二进制、零外部着色器、零模型权重，本地按需导入依赖）。
-- 新增图形化管理器 [Intel-NR-Manager.cmd](source/intel-nr-suite/package/source/Intel-NR-Manager.cmd)，支持 Native DX12 / ReShade / Vulkan / DX9 / 外部窗口捕获路由安装、基于清单的安全回滚卸载与本地诊断日志打包。
-- 修复内置增强视频播放器（MPC-HC + ReShade + `OptiHost`）的顶层窗口焦点匹配与 `Insert` / `Ctrl+Shift+F10` OptiScaler 控制面板热键投递问题，同时支持运行时共享读取 `OptiHost.log` 及自动同步新版 `OptiHost.exe`。
-- 修复 `Game-Scanner.ps1` 对带尾随空格双引号的播放器 `App Paths` 注册表路径解析问题。
+- 发布基于 **v0.8 / v0.8.1 Arc BMG Level Zero ESIMD 后端**的 **Intel NR Suite** 纯洁净集成分发候选包（`Intel-NR-Suite.zip`，`38` 个文件，`2,248,832` 字节；零第三方二进制、零外部着色器、零模型权重，本地按需导入依赖）。**Arc B390 (`Xe3 / PTL`)** 后端适配计划于下一阶段合入。
+- 新增双语深色图形管理器 [Intel-NR-Manager.cmd](source/intel-nr-suite/package/source/Intel-NR-Manager.cmd)，支持本地游戏/播放器扫描、多路由安装（Route 1 Native DX12 / Route 2 ReShade DX10–12·Vulkan·DX9 via DXVK + 内置增强视频播放器 / Route 3 OBS·WGC 外部 1:1 捕获）、清单安全卸载与诊断 ZIP 导出。
+- 修复内置增强视频播放器（MPC-HC + ReShade + `OptiHost`）的顶层窗口焦点匹配与 `Insert` / `Ctrl+Shift+F10` 控制面板热键投递问题，支持共享读取 `OptiHost.log`、自动同步 `OptiHost.exe` 及 `Game-Scanner.ps1` `App Paths` 路径解析修复。
+- **v0.8 / v0.8.1 Arc B580 全分辨率实测数据（7 帧 GPU 中位数）**：
+  - `Full 1280×720 原生`: GPU 整链 `9.105–9.397 ms`（网络 `8.735–8.858 ms`），vs `v0.7.3` 最低 PSNR `73.784 dB` / SSIM `0.999979`；
+  - `Small 1280×720 原生`: GPU 整链 `5.462–5.515 ms`（网络 `5.076–5.092 ms`），最低 PSNR `80.915 dB` / SSIM `0.999992`；
+  - `Full 1920×1080 原生`: GPU 整链 `19.284–19.425 ms`（网络 `18.407–18.617 ms`），最低 PSNR `74.913 dB` / SSIM `0.999981`；
+  - `Small 1920×1080 原生`: GPU 整链 `11.735–11.770 ms`（网络 `11.076–11.123 ms`），最低 PSNR `80.854 dB` / SSIM `0.999992`；
+  - `2560×1440 → 720p`（`v0.8.1` 缩放前后处理提速）：Prepare `-39%` / Recover `-72%`，GPU 整链 `11.008 → 9.804 ms`（Full，`-10.9%`）/ `7.592 → 6.127 ms`（Small，`-19.3%`）；
+  - `v0.8.1` 全矩阵（含 `1440p→600/900`、`1080p→600` 自由高度）：`42/42` 帧与 `v0.8` 逐字节一致（`0 FP16 ULP`），生命周期 `6/6` 通过；合成并发步调 Small `79.54 / 76.86 FPS`、Full `60.61 / 60.34 FPS`（`>100 ms` 尖峰 `0` 次）。
 - SHA256 校验：
   - `Intel-NR-Suite.zip`: `5eb3f8252badccd7775eb829aff564d9c689270057c89c9cac48c21e0517a7d1`
   - `Intel-NR-Suite/host/OptiHost.exe`: `db39b09584476fce965bb92adc8f2e7fb51eee2503db941ccfb48b5df70ac8d4`
