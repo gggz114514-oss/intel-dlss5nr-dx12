@@ -1,5 +1,7 @@
 # Intel DLSS5 NR — DX12 通用
 
+**[v0.8.0-suite 预发行版](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.0-suite)** 推出 **Intel NR Suite** 洁净本地导入候选包：新增 `Intel-NR-Manager.cmd` 图形化扫描与管理器，支持原生 DX12 / ReShade / Vulkan / DX9 / 外部窗口捕获多路由安装与安全回滚卸载，以及内置增强视频播放器（MPC-HC + ReShade + `OptiHost`，已修复顶层窗口焦点匹配与 `Insert` / `Ctrl+Shift+F10` 控制面板热键投递）。发布包与本分支新增源码目录均为零第三方二进制、零模型权重，外部依赖在本地按需导入；源码与构建说明见 [source/intel-nr-suite/README.md](source/intel-nr-suite/README.md)。
+
 **[v0.7.3 预发行版](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.7.3)**修复了 NR 的 B580 型号限制，Arc B570 已由用户实测验证。统一安装器新增独立的「离线 NR 试跑」按钮，可检查 Full 和 Small。
 
 Intel Arc 上的 Vulkan NR Full／Small，集成于 OptiScaler。当前预发行版为 **v0.7.2**，安装包含 FSR XMX 与补帧依赖。

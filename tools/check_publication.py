@@ -8,12 +8,14 @@ import subprocess
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-ALLOWED = {'.md', '.txt', '.json', '.py', '.ps1', '.cmd', '.cpp', '.h', '.comp', '.glsl', '.hlsl', '.inc', '.sha256', '.yml', '.vcxproj', '.filters', '.hpp', '.inl', '.rc', '.def'}
+ALLOWED = {'.md', '.txt', '.json', '.py', '.ps1', '.cmd', '.cpp', '.h', '.comp', '.glsl', '.hlsl', '.inc', '.ini', '.sha256', '.yml', '.vcxproj', '.filters', '.hpp', '.inl', '.rc', '.def'}
 SPECIAL = {'.gitignore', '.gitattributes', 'LICENSE', 'CMakeLists.txt'}
 SCREENSHOTS = {'docs/images/' + name + '.png' for name in
                ('nr-off', 'vk102-classic', 'vk102-natural', 'vk102-cinematic',
                 'small-classic', 'small-natural', 'small-cinematic',
-                'witcher3-small', 'witcher3-nr-off', 'witcher3-full')}
+                'witcher3-small', 'witcher3-nr-off', 'witcher3-full',
+                'installer-v0.7.2', 'witcher3-v072-full-1x', 'witcher3-v072-full-2x',
+                'witcher3-v072-small-1x', 'witcher3-v072-small-2x')}
 
 
 def check(output, archive):

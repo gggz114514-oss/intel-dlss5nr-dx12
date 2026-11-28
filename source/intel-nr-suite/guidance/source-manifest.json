@@ -1,0 +1,43 @@
+{
+  "sdk_version": "2.3.0",
+  "sdk_commit": "60f4ea81909200d8542eca14dccb2628b763a9a3",
+  "magpie_amd_of_sha256": "f7fa50ac51d5724c5153c5c356458d321d4ea820094f3bbc7761561a8d24c681",
+  "magpie_service_sha256": "87b9109f0c88b7b6b71bd8f09ef94a72ba63bc5d4b60d9134edac7b4b6227bcb",
+  "unchanged_shaders": [
+    {
+      "name": "PREPARE_INPUT_HLSL",
+      "unchanged": true,
+      "utf8_sha256": "8dc63594fd321f021b5f3538cba4d25b93b657dad72e13972d3b2b22370168e3"
+    },
+    {
+      "name": "DENSIFY_HLSL",
+      "unchanged": true,
+      "utf8_sha256": "6566c340708caba643b007facefddef998b0be163015e849cd0411f50c31d28c"
+    }
+  ],
+  "sources": [
+    "guidance/src/amd_guidance.cpp"
+  ],
+  "include_dirs": [
+    "guidance/src",
+    "build-deps/ffx-sdk-v2.3.0/Kits/FidelityFX/api/include",
+    "build-deps/ffx-sdk-v2.3.0/Kits/FidelityFX/api/internal",
+    "build-deps/ffx-sdk-v2.3.0/Kits/FidelityFX/backend/dx12",
+    "build-deps/ffx-sdk-v2.3.0/Kits/FidelityFX/framegeneration/fsr3/include"
+  ],
+  "extra_objects": [
+    "build-deps/optical-flow-objects/ffx_assert.obj",
+    "build-deps/optical-flow-objects/ffx_message.obj",
+    "build-deps/optical-flow-objects/ffx_object_management.obj",
+    "build-deps/optical-flow-objects/ffx_backends_dx12.obj",
+    "build-deps/optical-flow-objects/ffx_dx12.obj",
+    "build-deps/optical-flow-objects/ffx_opticalflow.obj",
+    "build-deps/optical-flow-objects/ffx_opticalflow_shaderblobs.obj"
+  ],
+  "checks": {
+    "cpu_compile_link": "PASS",
+    "frame_identity_scd_contract": "PASS",
+    "original_hlsl_cpu_compile": "PASS",
+    "gpu_runtime": "NOT_RUN"
+  }
+}

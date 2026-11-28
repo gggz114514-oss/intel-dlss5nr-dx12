@@ -1,0 +1,16 @@
+AMD frame-guidance source notices
+
+Magpie-experimental AmdOpticalFlowProvider.cpp and FrameGuidanceService.cpp
+are the source reference for this thin D3D12 integration. The prepare/densify
+shader bodies are copied unchanged. The frame identity/cache rules are ported
+to the existing OptiHost Frame contract. Magpie's GNU GPL version 3 license is
+preserved at licenses/Magpie-GPL-3.0.txt. Source file hashes and unchanged shader
+body hashes are recorded in source-manifest.json. This derived source is not
+relicensed as MIT.
+
+AMD FidelityFX SDK 2.3.0, commit 60f4ea81909200d8542eca14dccb2628b763a9a3,
+provides the optical-flow estimator, DX12 backend and generated DXIL shader
+objects. Copyright (C) 2026 Advanced Micro Devices, Inc. The SDK's full MIT
+permission and warranty notice is preserved at licenses/FidelityFX-MIT.txt.
+The prepared SDK objects and generated shader headers are build inputs only;
+they are not standalone release payloads.

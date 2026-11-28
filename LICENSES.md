@@ -8,6 +8,10 @@
 
 The Vulkan backend substantially references its model extraction and unpacking, network structure, attention/FFN/DS/UPS organization, producer-consumer layouts and input processing. The original MIT notice is retained in the root license and `third_party/dlssnr_amd_model_tools/LICENSE`. Tool/profile provenance is in `third_party/dlssnr_amd_model_tools/PROVENANCE.json`; it does not imply every later shader experiment came from the same tool snapshot.
 
+### Intel NR Suite (`source/intel-nr-suite/`)
+
+`source/intel-nr-suite/` contains the standalone clean local-import integration suite (`host/`, `capture/`, `guidance/`, `reshade/`, `package/`, `verification/`). Its host, capture, and guidance modules derive from **OptiCaptureHost** (MK-JH), **Magpie / Magpie Experimental**, and related integration code under **GNU GPL-3.0** ([source/intel-nr-suite/LICENSE](source/intel-nr-suite/LICENSE)), alongside **ReShade SDK** headers/interfaces (BSD-3-Clause), **AMD FidelityFX Optical Flow v2.3.0** (MIT), and **MinHook** (BSD-2-Clause). Full third-party attributions and license texts are in [source/intel-nr-suite/THIRD-PARTY-NOTICES.txt](source/intel-nr-suite/THIRD-PARTY-NOTICES.txt) and [source/intel-nr-suite/host/NOTICE.md](source/intel-nr-suite/host/NOTICE.md). Proprietary NVIDIA NGX SDK headers (`host/include/ngx/`) and all third-party binaries/model weights are excluded from Git and supplied locally by the user.
+
 ### TheAutomatic — dlss-5-amd-project
 
 [TheAutomatic/dlss-5-amd-project](https://github.com/TheAutomatic/dlss-5-amd-project), **GPL-3.0** host and adapters. The Intel OPT integration is a derivative of this project, pinned to `dd542eb28006a27cba37ba86c37dbd022bdba9a5`.

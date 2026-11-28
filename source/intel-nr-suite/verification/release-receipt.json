@@ -1,0 +1,16 @@
+{
+  "Archive": "Intel-NR-Suite.zip",
+  "Bytes": 2248832,
+  "SHA256": "5EB3F8252BADCCD7775EB829AFF564D9C689270057C89C9CAC48C21E0517A7D1",
+  "ArchiveAndTreeManifestDigestsVerified": 37,
+  "ReleaseFiles": 38,
+  "BinaryDeveloperPathHits": 0,
+  "PEFilesScanned": 7,
+  "InstallerChecks": 46,
+  "LauncherRetiredStringHits": 0,
+  "CleanupInstallSmokePassed": true,
+  "CaptureZipSmokePassed": true,
+  "CaptureZipSmokeXeSSFilesVerified": 4,
+  "ManagerXamlSelfTestPassed": true,
+  "OptiHostSHA256": "DB39B09584476FCE965BB92ADC8F2E7FB51EEE2503DB941CCFB48B5DF70AC8D4"
+}

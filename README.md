@@ -1,5 +1,7 @@
 # Intel DLSS5 NR — DX12 Universal
 
+**[v0.8.0-suite preview](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.0-suite)** introduces the **Intel NR Suite** clean local-import candidate: adds the `Intel-NR-Manager.cmd` graphical game/player scanner & manager, multi-route installation/rollback (`optiscaler`, `reshade`, `vulkan`, `dx9`, `capture`), and the built-in enhanced video player (MPC-HC + ReShade + `OptiHost` with root-window focus matching and direct `Insert` / `Ctrl+Shift+F10` menu-key delivery fixes). Both the release archive and added source tree ship zero third-party binaries and zero model weights; external dependencies are imported locally at runtime. See [source/intel-nr-suite/README.md](source/intel-nr-suite/README.md).
+
 **[v0.7.3 preview](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.7.3)** fixes the B580-only NR device check. Arc B570 has been verified in user testing. The unified installer adds a standalone **Test Offline NR** button for Full and Small.
 
 Vulkan NR Full and Small for Intel Arc, integrated into OptiScaler. The current pre-release is **v0.7.2** and includes FSR XMX and frame generation dependencies.

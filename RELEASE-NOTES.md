@@ -1,5 +1,15 @@
 # Intel NR 版本说明
 
+## [v0.8.0-suite](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.0-suite)
+
+- 发布 **Intel NR Suite** 纯洁净集成分发候选包（`Intel-NR-Suite.zip`，`38` 个文件，`2,248,832` 字节；零第三方二进制、零外部着色器、零模型权重，本地按需导入依赖）。
+- 新增图形化管理器 [Intel-NR-Manager.cmd](source/intel-nr-suite/package/source/Intel-NR-Manager.cmd)，支持 Native DX12 / ReShade / Vulkan / DX9 / 外部窗口捕获路由安装、基于清单的安全回滚卸载与本地诊断日志打包。
+- 修复内置增强视频播放器（MPC-HC + ReShade + `OptiHost`）的顶层窗口焦点匹配与 `Insert` / `Ctrl+Shift+F10` OptiScaler 控制面板热键投递问题，同时支持运行时共享读取 `OptiHost.log` 及自动同步新版 `OptiHost.exe`。
+- 修复 `Game-Scanner.ps1` 对带尾随空格双引号的播放器 `App Paths` 注册表路径解析问题。
+- SHA256 校验：
+  - `Intel-NR-Suite.zip`: `5eb3f8252badccd7775eb829aff564d9c689270057c89c9cac48c21e0517a7d1`
+  - `Intel-NR-Suite/host/OptiHost.exe`: `db39b09584476fce965bb92adc8f2e7fb51eee2503db941ccfb48b5df70ac8d4`
+
 ## [v0.7.3](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.7.3)
 
 - 修复 Full 和 Small 的 B580 型号限制导致其他兼容 Intel 显卡无法运行的问题。Arc B570 已验证。

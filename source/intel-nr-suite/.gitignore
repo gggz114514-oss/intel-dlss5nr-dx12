@@ -1,0 +1,34 @@
+# Local build dependencies, intermediates, and outputs
+build-deps/
+live/
+**/build/
+**/bin/
+**/out/
+**/obj/
+**/logs/
+**/tmp/
+package/release/
+
+# Proprietary external headers (provide locally at build time)
+host/include/ngx/
+
+# Binaries, objects, shaders, archives, logs, and local caches
+*.exe
+*.dll
+*.addon64
+*.addon32
+*.lib
+*.obj
+*.pdb
+*.cso
+*.zebin
+*.bin
+*.zip
+*.log
+*.ini.bak
+
+# Local runtime import caches and offline weights
+deps/
+nr-intel/*/assets/cold/*
+!deps/.gitkeep
+!nr-intel/*/assets/cold/.gitkeep
