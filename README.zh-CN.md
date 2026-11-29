@@ -1,15 +1,16 @@
 # Intel DLSS5 NR — DX12 通用 / Intel NR Suite
 
-[English](README.md) · [下载 v0.8.1-suite 洁净发布包](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.1-suite) · [版本说明](RELEASE-NOTES.md) · [套件源码说明](source/intel-nr-suite/README.md)
+[English](README.md) · [下载 v0.8.2-suite 洁净发布包](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.2-suite) · [版本说明](RELEASE-NOTES.md) · [套件源码说明](source/intel-nr-suite/README.md)
 
-**[v0.8.1-suite 预发行版](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.1-suite)** 在已验证的 **v0.8 / v0.8.1 Arc BMG Level Zero ESIMD 冻结基线**之上，新增 **Arc B390 (`PCI\VEN_8086&DEV_B080`, Panther Lake / Xe3) 隔离专属后端路由**（`Intel-NR-Suite.zip`，`42` 个文件，`4,132,956` 字节）：
+**[v0.8.2-suite 预发行版](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.2-suite)** 在冻结的 **v0.8.1 Arc BMG Level Zero ESIMD 基线** 与 **Arc B390 (`PCI\VEN_8086&DEV_B080`) 隔离专属后端**之上，新增 **OptiScaler 三层代理 DLL 自动探测与手动切换机制**（`Intel-NR-Suite.zip`，`42` 个文件，`4,066,459` 字节）：
 
+- **OptiScaler 三层代理选择 + 深层 UE 扫描**：Route 1 不再写死 `dxgi.dll`，按「OptiScaler 官方 Wiki 兼容表自动提取（如 `winmm.dll` / `d3d12.dll` / `version.dll` / `winhttp.dll`）→ 本地静态 PE 导入/延迟导入与同目录冲突避让 → 默认 `dxgi.dll`」自动推荐，并在 CLI（`-ProxyDll`）与管理器界面（`代理` 下拉框）开放 7 个标准代理名自由切换；同时将 UE `*-Win64-Shipping.exe` 扫描深度扩展至 4 层，并严格保留在线反作弊高风险提醒（推荐零注入 `capture` 路线）；
 - **BMG 零回归 + B390 物理隔离**：4 个 BMG 冻结二进制（`runtime/nrvk_bridge.dll`、`nr-intel/full/bmg.zebin`、`nr-intel/small/{bmg.zebin,nrvk_bridge.dll}`）与 `v0.8.0-suite` **100% 逐字节一致**；仅当自动检测到单一启用的 `PCI\VEN_8086&DEV_B080`（或用户通过 `-NrBackend b390` / 管理器下拉框显式指定）时，才部署隔离目录 `nr-intel/b390/{full,small}/{ptl.zebin,nrvk_bridge.dll}`，多 Intel 显卡混合场景默认保守回退 BMG 冻结基线；
 - **纯洁净合规分发**：安装包与新增源码目录均**零第三方二进制、零外部着色器、零模型权重**（`nr-intel/*/assets/cold` 为空），外部组件全部在本地按需导入与缓存；
-- **全新图形化管理器与多路由安装**：双语深色 WPF 界面 `Intel-NR-Manager.cmd`，支持本地游戏/播放器扫描、后端选择（`auto` / `default` / `b390`）、兼容警示，以及 **Route 1 (原生 DX12)**、**Route 2 (ReShade DX10–12 / Vulkan / DX9 via DXVK + 内置增强视频播放器 MPC-HC)**、**Route 3 (OBS / WGC 外部 1:1 窗口捕获)**、安全清单卸载与本地日志打包；
+- **全新图形化管理器与多路由安装**：双语深色 WPF 界面 `Intel-NR-Manager.cmd`，支持本地游戏/播放器扫描、代理 DLL 与后端选择、兼容警示，以及 **Route 1 (原生 DX12)**、**Route 2 (ReShade DX10–12 / Vulkan / DX9 via DXVK + 内置增强视频播放器 MPC-HC)**、**Route 3 (OBS / WGC 外部 1:1 窗口捕获)**、安全清单卸载与本地日志打包；
 - **v0.8.1 全分辨率加速与自由分辨率**：取消静态分分辨率图文件与 Vulkan SPV，改为运行期几何动态路由与自由内部高度滑块（支持原生以及任意缩放高度如 `600` / `720` / `900`），通用管线固定为 `NR → SR`。
 
-> **验证边界说明**：Arc B580 (BMG) 侧已完成 43 组 A-B-B-A 拆项对照并确认维持 `v0.8.1` 冻结内核为 BMG 主线；**Arc B390 隔离后端已通过 60 项离线安装回归、42 文件发布门禁与 XAML 自检，但 B390 实机硬件运行、真实游戏与可选画质开关仍待实机验证**。
+> **验证边界说明**：本版已通过 **66 项**离线安装回归、42 文件发布门禁与 XAML 自检；Arc B580 (BMG) 侧维持已验证的 `v0.8.1` 冻结内核。**Arc B390 实机硬件运行、各类具体游戏的多代理名实机加载及可选画质开关仍待对应环境实机验证**。
 
 ---
 

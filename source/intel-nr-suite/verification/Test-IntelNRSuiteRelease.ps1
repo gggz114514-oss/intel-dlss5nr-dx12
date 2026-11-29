@@ -90,7 +90,8 @@ foreach ($rel in $expectedAssets.Keys) {
 }
 
 $packageManifest = 'PACKAGE-MANIFEST.json'
-$receipt = @(Get-Content -LiteralPath (Join-Path $release $packageManifest) -Raw | ConvertFrom-Json)
+$receipt = @()
+foreach ($row in (Get-Content -LiteralPath (Join-Path $release $packageManifest) -Raw | ConvertFrom-Json)) { $receipt += $row }
 $listed = @($receipt | ForEach-Object { $_.path })
 if (($hasB390 -and $listed.Count -ne 41) -or
     (Compare-Object @($diskFiles | Where-Object { $_ -ne $packageManifest }) $listed)) {

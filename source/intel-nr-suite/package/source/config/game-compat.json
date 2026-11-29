@@ -103,6 +103,7 @@
     {
       "exe": "ds.exe",
       "route": "optiscaler",
+      "proxy": "winhttp.dll",
       "note": "Death Stranding 需使用 winhttp.dll 作为 OptiScaler 代理（安装器已自动处理）"
     },
     {

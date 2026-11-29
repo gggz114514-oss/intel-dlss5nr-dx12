@@ -46,8 +46,14 @@ function Target([string]$name, [int]$bits = 64) {
 function Run-Install([string]$pkg, [string]$targetDir, [string]$route, [string[]]$extra = @(), [bool]$expectSuccess = $true) {
     $log = Join-Path $run ('call-' + [guid]::NewGuid().ToString('N') + '.log')
     if ('-NrBackend' -notin $extra) { $extra += @('-NrBackend', 'default') }
-    $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File (Join-Path $pkg 'Install-IntelNR.ps1') -Target $targetDir -Route $route -NonInteractive @extra 2>&1 | Out-String
-    $code = $LASTEXITCODE
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File (Join-Path $pkg 'Install-IntelNR.ps1') -Target $targetDir -Route $route -NonInteractive @extra 2>&1 | Out-String
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
     [IO.File]::WriteAllText($log, $output)
     if ($expectSuccess -and $code -ne 0) { throw "Install exited $code; see $log`n$output" }
     if (-not $expectSuccess -and $code -eq 0) { throw "Expected installation failure; see $log" }
@@ -338,6 +344,43 @@ exit $LASTEXITCODE
             Check ((File-Snapshot $target) -ceq $before) 'fallback remove restores target byte-exactly'
         } finally { Rename-Item -LiteralPath (Join-Path (Split-Path -Parent $missing) 'ptl.test-withheld') -NewName 'ptl.zebin' }
     }
+
+    # Proxy DLL 3-tier detection (official Wiki hints, special rules, explicit override, conflict avoidance, rollback).
+    . (Join-Path $pkg 'Game-Scanner.ps1')
+    $hNikki = Extract-DocProxyHints 'Install as `version.dll`. Make sure to use signed build.'
+    $hWuwa = Extract-DocProxyHints 'Works with `dxgi.dll` or `winmm.dll` in latest game update, launch game from Client-Win64-Shipping.exe.'
+    $hD3d12 = Extract-DocProxyHints '`OptiScaler.dll` must be renamed to `d3d12.dll` to detect DLSS input'
+    Check (($hNikki.Proxies -contains 'version.dll') -and ($hWuwa.Proxies -contains 'winmm.dll') -and ($hWuwa.ExeHint -eq 'Client-Win64-Shipping.exe') -and ($hD3d12.Proxies -contains 'd3d12.dll')) 'official Wiki proxy and EXE hint extraction parses version/winmm/d3d12/exe'
+
+    $mockCompat = Load-CompatRules $pkg
+    $mockOfficial = [pscustomobject]@{
+        OptiScaler = @{
+            'infinitynikki' = [pscustomobject]@{ title = 'Infinity Nikki'; status = 'ok'; note = 'Install as version.dll.'; proxy_dlls = @('version.dll') }
+            'wutheringwaves' = [pscustomobject]@{ title = 'Wuthering Waves'; status = 'ok'; note = 'Works with dxgi.dll or winmm.dll.'; proxy_dlls = @('dxgi.dll', 'winmm.dll') }
+        }
+        ReShade = @{}
+    }
+    $proxyTarget = Target 'proxy-target' 64
+    $proxyExe = Join-Path $proxyTarget 'TestTarget.exe'
+    $recNikki = Resolve-OptiProxyRecommendation $proxyExe 'auto' $mockCompat $mockOfficial 'Infinity Nikki'
+    Check ($recNikki.Proxy -eq 'version.dll' -and $recNikki.Source -eq 'official-wiki') 'auto proxy uses official Wiki version.dll rule'
+
+    # Target fixture already contains foreign dxgi.dll ('original proxy'), so Wuthering Waves avoids conflict -> winmm.dll
+    $recWuwaConflict = Resolve-OptiProxyRecommendation $proxyExe 'auto' $mockCompat $mockOfficial 'Wuthering Waves'
+    Check ($recWuwaConflict.Proxy -eq 'winmm.dll' -and $recWuwaConflict.Source -eq 'official-wiki') 'auto proxy avoids foreign dxgi.dll conflict and picks Wiki winmm.dll'
+
+    $recExplicit = Resolve-OptiProxyRecommendation $proxyExe 'd3d12.dll' $mockCompat $mockOfficial 'Any Game'
+    Check ($recExplicit.Proxy -eq 'd3d12.dll' -and $recExplicit.Source -eq 'explicit') 'explicit proxy override selects d3d12.dll'
+
+    $beforeProxy = File-Snapshot $proxyTarget
+    $null = Run-Install $pkg $proxyTarget 'optiscaler' @('-OptiScalerVariant', 'official', '-ProxyDll', 'winmm.dll', '-Skip', 'nr-weights,fsr4-xmx,xefg')
+    $proxyState = Get-Content -Raw -LiteralPath (Join-Path $proxyTarget 'intel-nr-install.json') | ConvertFrom-Json
+    Check ($proxyState.proxy -eq 'winmm.dll' -and $proxyState.proxy_source -eq 'explicit' -and
+        (Test-Path -LiteralPath (Join-Path $proxyTarget 'winmm.dll') -PathType Leaf) -and
+        ([IO.File]::ReadAllText((Join-Path $proxyTarget 'dxgi.dll')) -eq 'original proxy')) 'explicit -ProxyDll winmm.dll deploys winmm.dll without overwriting existing dxgi.dll and records state'
+    $null = Run-Install $pkg $proxyTarget 'remove'
+    Check ((File-Snapshot $proxyTarget) -ceq $beforeProxy) 'winmm.dll proxy remove restores target byte-exactly'
+
     $result = @{ checks = $checks; count = $checks.Count; status = 'pass'; root = $run; limitations = @('Interactive variant answers were scripted. File-dialog and UAC interaction were not automated.', 'TEMP fallback exercised an exact cache-write failure and an OS write-denied cache ACL; the ACL was restored afterward.', 'PE/shader fixtures are parser/copy inputs only and were never loaded or run. They do not verify OptiScaler or shader behavior.', 'DX9 used the existing vk-registry skip; no registry changes. No GPU, game, capture or model inference was run.') }
     $result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $run 'RESULT.json') -Encoding UTF8
     Write-Host "RESULT: $(Join-Path $run 'RESULT.json')"

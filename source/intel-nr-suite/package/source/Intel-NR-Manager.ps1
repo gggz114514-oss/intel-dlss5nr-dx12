@@ -249,14 +249,24 @@ $xaml = @'
                             <DockPanel Grid.Row="2" LastChildFill="False">
                                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="安装路线：" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <ComboBox x:Name="CmbRoute" Width="260" SelectedIndex="0" Foreground="#11151D" Margin="0,0,8,0">
+                                    <ComboBox x:Name="CmbRoute" Width="215" SelectedIndex="0" Foreground="#11151D" Margin="0,0,6,0">
                                         <ComboBoxItem Tag="optiscaler" Content="optiscaler（原生 DX12 + OptiScaler）"/>
                                         <ComboBoxItem Tag="reshade" Content="reshade（DX10/11/12 + 播放器 -> OptiHost）"/>
                                         <ComboBoxItem Tag="vulkan" Content="vulkan（ReShade Vulkan Layer -> OptiHost）"/>
                                         <ComboBoxItem Tag="dx9" Content="dx9（DXVK + Vulkan + ReShade 32/64位）"/>
                                         <ComboBoxItem Tag="capture" Content="capture（板块3 便携OBS/WGC 零注入）"/>
                                     </ComboBox>
-                                    <ComboBox x:Name="CmbNrBackend" Width="128" SelectedIndex="0" Foreground="#11151D" Margin="0,0,8,0" ToolTip="仅检测到 B390 (DEV_B080) 时自动切至 B390 专属后端，其他显卡保持标准 BMG 基线">
+                                    <ComboBox x:Name="CmbProxyDll" Width="120" SelectedIndex="0" Foreground="#11151D" Margin="0,0,6,0" ToolTip="仅对 optiscaler 路线生效：自动按官方兼容表与静态 PE 导入表选择代理 DLL，也可手动切换其他标准代理名">
+                                        <ComboBoxItem Tag="auto" Content="代理: 自动"/>
+                                        <ComboBoxItem Tag="dxgi.dll" Content="dxgi.dll"/>
+                                        <ComboBoxItem Tag="winmm.dll" Content="winmm.dll"/>
+                                        <ComboBoxItem Tag="d3d12.dll" Content="d3d12.dll"/>
+                                        <ComboBoxItem Tag="version.dll" Content="version.dll"/>
+                                        <ComboBoxItem Tag="winhttp.dll" Content="winhttp.dll"/>
+                                        <ComboBoxItem Tag="dbghelp.dll" Content="dbghelp.dll"/>
+                                        <ComboBoxItem Tag="wininet.dll" Content="wininet.dll"/>
+                                    </ComboBox>
+                                    <ComboBox x:Name="CmbNrBackend" Width="112" SelectedIndex="0" Foreground="#11151D" Margin="0,0,6,0" ToolTip="仅检测到 B390 (DEV_B080) 时自动切至 B390 专属后端，其他显卡保持标准 BMG 基线">
                                         <ComboBoxItem Tag="auto" Content="后端: 自动"/>
                                         <ComboBoxItem Tag="default" Content="后端: 标准BMG"/>
                                         <ComboBoxItem Tag="b390" Content="后端: B390隔离"/>
@@ -412,7 +422,7 @@ $controls = @{}
 foreach ($n in @(
     'TxtGpuInfo','TxtCacheSummary','BtnLaunchVideoPlayer','BtnOptiWiki','BtnReShadeDocs','BtnOpenPkg','MainTabs',
     'BtnScan','BtnSyncCompat','BtnAddExe','BtnAddDir','TxtSearch','CmbVariant','GridGames','TxtSelectedTarget',
-    'BannerAntiCheat','TxtAntiCheatWarn','CmbRoute','CmbNrBackend','ChkEnableUiMask','BtnInstall','BtnUninstall','BtnCleanLegacy','BtnLaunchTarget','BtnOpenDir','BtnCollectLogs',
+    'BannerAntiCheat','TxtAntiCheatWarn','CmbRoute','CmbProxyDll','CmbNrBackend','ChkEnableUiMask','BtnInstall','BtnUninstall','BtnCleanLegacy','BtnLaunchTarget','BtnOpenDir','BtnCollectLogs',
     'GridDeps','BtnImportBundleArchive','BtnImportBundleFolder','BtnImportDep','BtnOpenDepUrl','BtnRefreshDeps','TxtDepHint',
     'BtnOpenCaptureLauncher','CmbCapSourceKind','CmbCapInputHeight','ChkFollowSource','TxtFrameRate',
     'CmbPacing','CmbDuplicate','ChkIdleRedraw','TxtIdleRate','ChkXellPacing','ChkRtssSync','BtnSaveCapture','TxtLog'
@@ -909,13 +919,19 @@ $controls['BtnAddDir'].Add_Click({
     }
 })
 
+$controls['CmbRoute'].Add_SelectionChanged({
+    $sel = $controls['CmbRoute'].SelectedItem
+    $controls['CmbProxyDll'].IsEnabled = ($sel -and [string]$sel.Tag -eq 'optiscaler')
+})
+
 $controls['GridGames'].Add_SelectionChanged({
     $row = $controls['GridGames'].SelectedItem
     if (-not $row) {
         $controls['BannerAntiCheat'].Visibility = 'Collapsed'
         return
     }
-    $controls['TxtSelectedTarget'].Text = "$($row.Name)  |  $($row.ExePath)  |  当前: $($row.InstallState)"
+    $proxyHint = if ($row.RecommendedProxy) { "  |  推荐代理: $($row.RecommendedProxy) ($($row.ProxyReason))" } else { '' }
+    $controls['TxtSelectedTarget'].Text = "$($row.Name)  |  $($row.ExePath)  |  当前: $($row.InstallState)$proxyHint"
     if ($row.HasAntiCheat) {
         $controls['TxtAntiCheatWarn'].Text = "警告：检测到反作弊 ($($row.AntiCheatText))！强烈推荐 [capture] 板块 3 外部捕获（零注入防封）。若手动改选注入路线可无视风险强装，但可能被反作弊拦截或封号。"
         $controls['BannerAntiCheat'].Visibility = 'Visible'
@@ -928,6 +944,8 @@ $controls['GridGames'].Add_SelectionChanged({
             break
         }
     }
+    $controls['CmbProxyDll'].SelectedIndex = 0
+    $controls['CmbProxyDll'].IsEnabled = ([string]$controls['CmbRoute'].SelectedItem.Tag -eq 'optiscaler')
 })
 
 $controls['BtnInstall'].Add_Click({
@@ -978,8 +996,9 @@ $controls['BtnInstall'].Add_Click({
     $window.Cursor = [System.Windows.Input.Cursors]::Wait
     try {
         $nrBackend = if ($controls['CmbNrBackend'].SelectedItem) { [string]$controls['CmbNrBackend'].SelectedItem.Tag } else { 'auto' }
-        Append-Log "开始安装 [$route / $variant / $nrBackend] 到 $($row.ExePath)..."
-        $instArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', (Join-Path $here 'Install-IntelNR.ps1'), '-Target', $row.ExePath, '-Route', $route, '-OptiScalerVariant', $variant, '-NrBackend', $nrBackend, '-NonInteractive')
+        $proxyDll = if ($controls['CmbProxyDll'].SelectedItem) { [string]$controls['CmbProxyDll'].SelectedItem.Tag } else { 'auto' }
+        Append-Log "开始安装 [$route / $variant / $nrBackend / proxy=$proxyDll] 到 $($row.ExePath)..."
+        $instArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', (Join-Path $here 'Install-IntelNR.ps1'), '-Target', $row.ExePath, '-Route', $route, '-OptiScalerVariant', $variant, '-NrBackend', $nrBackend, '-ProxyDll', $proxyDll, '-NonInteractive')
         if ($controls['ChkEnableUiMask'].IsChecked) { $instArgs += '-EnableUiMask' }
         $out = & powershell.exe @instArgs 2>&1 | Out-String
         $code = $LASTEXITCODE

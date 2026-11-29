@@ -1,5 +1,18 @@
 # Intel NR 版本说明
 
+## [v0.8.2-suite](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.2-suite)
+
+- **新增 OptiScaler 三层代理 DLL 自动探测与手动选择**（`Intel-NR-Suite.zip`，`42` 个文件 / `41` 项清单，`4,066,459` 字节）：
+  - **第一层（官方 Wiki 规则自动解析）**：同步 OptiScaler 官方 `Compatibility-List.md` 时自动提取 Notes 指定的标准代理名（`dxgi.dll`、`winmm.dll`、`d3d12.dll`、`version.dll`、`winhttp.dll`、`dbghelp.dll`、`wininet.dll`）与渲染 EXE 提示；
+  - **第二层（本地静态 PE 探测 + 冲突避让）**：纯静态读取 PE 导入表、延迟导入表与同目录依赖（不加载 DLL、不启动游戏），自动避开同目录非 OptiScaler 同名代理冲突；
+  - **第三层（CLI / GUI 手动自选）**：CLI 新增 `-ProxyDll auto|dxgi.dll|winmm.dll|d3d12.dll|version.dll|winhttp.dll|dbghelp.dll|wininet.dll`（UAC 提权透传），GUI 在 `optiscaler` 路线下新增代理 DLL 下拉框并在选中行显示目标路径与推荐代理；
+  - `Find-GameMainExe` 扫描深度扩展至 `4` 层以覆盖深层 UE `*\Client\Binaries\Win64\*-Win64-Shipping.exe`；`intel-nr-install.json` 记录 `proxy` 与 `proxy_source`，卸载仍按 `F/D/B/L` 清单逐字节还原。保留在线反作弊高风险确认与零注入 `capture` 推荐。
+- **保留 `v0.8.1-suite` B390 隔离后端与 BMG 冻结基线**：4 个 BMG 冻结二进制与 4 个 B390 隔离二进制 SHA256 均逐字节不变。
+- **离线门禁**：`Test-Installer.ps1` **66/66** 通过、`Test-IntelNRSuiteRelease.ps1` **42 文件**全过（`ForbiddenSourceMatches=0`）、`-SelfTestXaml` 通过。**B390 实机硬件与具体游戏的多代理名实机加载仍待对应环境验证**。
+- SHA256 校验：
+  - `Intel-NR-Suite.zip`: `641a601d07b7eb841076d412c20c7eb2f6b2d3277e4cce55574c1365e2f66b5e`
+  - `host/OptiHost.exe`: `db39b09584476fce965bb92adc8f2e7fb51eee2503db941ccfb48b5df70ac8d4`
+
 ## [v0.8.1-suite](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.1-suite)
 
 - **新增 Arc B390 (`PCI\VEN_8086&DEV_B080`, Panther Lake / Xe3) 隔离专属后端路由**：

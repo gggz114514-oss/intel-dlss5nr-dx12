@@ -7,6 +7,7 @@
     [ValidateSet('official', 'custom')][string]$OptiScalerVariant = 'official',
     [ValidateSet('obs', 'wgc')][string]$Capture = 'obs',
     [ValidateSet('auto', 'default', 'b390')][string]$NrBackend = 'auto',
+    [ValidateSet('auto', 'dxgi.dll', 'winmm.dll', 'd3d12.dll', 'version.dll', 'winhttp.dll', 'dbghelp.dll', 'wininet.dll')][string]$ProxyDll = 'auto',
     [switch]$EnableUiMask,
     [switch]$NonInteractive,
     [string]$LogOutput = '',
@@ -146,7 +147,7 @@ if ($Route -ne 'logs') {
         if ($Dll) { $elevated += " -Dll `"$Dll`"" }
         if ($ImportsJson) { $elevated += " -ImportsJson `"$ImportsJson`"" }
         if ($Skip.Count) { $elevated += " -Skip `"$($Skip -join ',')`"" }
-        $elevated += " -OptiScalerVariant $OptiScalerVariant -Capture $Capture -NrBackend $NrBackend"
+        $elevated += " -OptiScalerVariant $OptiScalerVariant -Capture $Capture -NrBackend $NrBackend -ProxyDll $ProxyDll"
         if ($EnableUiMask) { $elevated += ' -EnableUiMask' }
         if ($NonInteractive) { $elevated += ' -NonInteractive' }
         if ($LogOutput) { $elevated += " -LogOutput `"$LogOutput`"" }

@@ -66,6 +66,26 @@ function Clean-DocSnippet([string]$Text, [int]$MaxLen = 120) {
     return $s
 }
 
+function Extract-DocProxyHints([string]$Note) {
+    $proxies = New-Object System.Collections.Generic.List[string]
+    $exeHint = ''
+    if ($Note) {
+        $allowed = @('dxgi.dll', 'winmm.dll', 'd3d12.dll', 'version.dll', 'winhttp.dll', 'dbghelp.dll', 'wininet.dll')
+        foreach ($m in [regex]::Matches($Note, '(?i)\b(dxgi|winmm|d3d12|version|winhttp|dbghelp|wininet)\.dll\b')) {
+            $cand = $m.Value.ToLowerInvariant()
+            if (($allowed -contains $cand) -and -not $proxies.Contains($cand)) {
+                $proxies.Add($cand)
+            }
+        }
+        $em = [regex]::Match($Note, '(?i)\b([A-Za-z0-9._-]+\.exe)\b')
+        if ($em.Success) { $exeHint = $em.Groups[1].Value }
+    }
+    return [pscustomobject]@{
+        Proxies = @($proxies.ToArray())
+        ExeHint = $exeHint
+    }
+}
+
 function Sync-OfficialCompatDocs([string]$PackageRoot) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $compat = Load-CompatRules $PackageRoot
@@ -97,7 +117,8 @@ function Sync-OfficialCompatDocs([string]$PackageRoot) {
             }
             $inputs = Clean-DocSnippet $cols[3] 80
             $noteRaw = if ($cols.Count -ge 6) { $cols[5] } elseif ($cols.Count -ge 5) { $cols[4] } else { '' }
-            $note = Clean-DocSnippet $noteRaw 120
+            $note = Clean-DocSnippet $noteRaw 160
+            $docHints = Extract-DocProxyHints $noteRaw
             $hasAcDoc = ($status -eq 'no' -and $note -match '(?i)anti-?cheat|\bEAC\b|BattlEye|Vanguard|Ricochet|kernel') -or ($note -match '(?i)anti-?cheat blocks|EAC\.\s|BattlEye')
             $entry = [ordered]@{
                 title = $rawGame
@@ -105,6 +126,8 @@ function Sync-OfficialCompatDocs([string]$PackageRoot) {
                 inputs = $inputs
                 note = $note
                 has_ac = [bool]$hasAcDoc
+                proxy_dlls = @($docHints.Proxies)
+                exe_hint = $docHints.ExeHint
             }
             $keys = @(Get-GameLookupKeys $rawGame)
             if ($keys.Count -gt 0) {
@@ -242,7 +265,7 @@ function Load-OfficialCompatCache([string]$PackageRoot) {
 }
 
 function Get-PeInfo([string]$ExePath) {
-    $res = [pscustomobject]@{ Bits = 0; Imports = @() }
+    $res = [pscustomobject]@{ Bits = 0; Imports = @(); DelayImports = @() }
     if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) { return $res }
     try {
         $fs = [IO.File]::Open($ExePath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
@@ -267,12 +290,18 @@ function Get-PeInfo([string]$ExePath) {
             $bits = if ($machine -eq 0x8664 -or $magic -eq 0x020B) { 64 } elseif ($machine -eq 0x014C -or $magic -eq 0x010B) { 32 } else { 0 }
             $ddRel = if ($magic -eq 0x020B) { 112 } else { 96 }
             $impRva = [uint32]0
+            $delayRva = [uint32]0
             if ($optSize -ge ($ddRel + 16)) {
                 $fs.Position = $optOff + $ddRel + 8
                 $impRva = $br.ReadUInt32()
             }
+            if ($optSize -ge ($ddRel + 14 * 8)) {
+                $fs.Position = $optOff + $ddRel + 13 * 8
+                $delayRva = $br.ReadUInt32()
+            }
             $imports = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
-            if ($impRva -gt 0 -and $numSec -gt 0 -and $numSec -le 96) {
+            $delayImports = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
+            if (($impRva -gt 0 -or $delayRva -gt 0) -and $numSec -gt 0 -and $numSec -le 96) {
                 $secOff = $optOff + $optSize
                 if (($secOff + $numSec * 40) -le $len) {
                     $secs = @()
@@ -296,43 +325,250 @@ function Get-PeInfo([string]$ExePath) {
                         }
                         return -1
                     }
-                    $impOff = & $rvaToOff $impRva
-                    if ($impOff -gt 0 -and ($impOff + 20) -le $len) {
-                        for ($k = 0; $k -lt 256; $k++) {
-                            $descOff = $impOff + $k * 20
-                            if (($descOff + 20) -gt $len) { break }
-                            $fs.Position = $descOff
-                            $origFirstThunk = $br.ReadUInt32()
-                            $fs.Position += 8
-                            $nameRva = $br.ReadUInt32()
-                            $firstThunk = $br.ReadUInt32()
-                            if ($origFirstThunk -eq 0 -and $nameRva -eq 0 -and $firstThunk -eq 0) { break }
-                            if ($nameRva -gt 0) {
-                                $nOff = & $rvaToOff $nameRva
-                                if ($nOff -gt 0 -and $nOff -lt $len) {
-                                    $fs.Position = $nOff
-                                    $bytes = New-Object System.Collections.Generic.List[byte]
-                                    for ($c = 0; $c -lt 128 -and $fs.Position -lt $len; $c++) {
-                                        $b = $br.ReadByte()
-                                        if ($b -eq 0) { break }
-                                        $bytes.Add($b)
-                                    }
-                                    if ($bytes.Count -gt 0) {
-                                        $dll = [Text.Encoding]::ASCII.GetString($bytes.ToArray())
-                                        $null = $imports.Add($dll)
-                                    }
+                    $readAsciiAt = {
+                        param([int64]$nOff)
+                        if ($nOff -le 0 -or $nOff -ge $len) { return '' }
+                        $fs.Position = $nOff
+                        $bytes = New-Object System.Collections.Generic.List[byte]
+                        for ($c = 0; $c -lt 128 -and $fs.Position -lt $len; $c++) {
+                            $b = $br.ReadByte()
+                            if ($b -eq 0) { break }
+                            $bytes.Add($b)
+                        }
+                        if ($bytes.Count -gt 0) { return [Text.Encoding]::ASCII.GetString($bytes.ToArray()) }
+                        return ''
+                    }
+                    if ($impRva -gt 0) {
+                        $impOff = & $rvaToOff $impRva
+                        if ($impOff -gt 0 -and ($impOff + 20) -le $len) {
+                            for ($k = 0; $k -lt 256; $k++) {
+                                $descOff = $impOff + $k * 20
+                                if (($descOff + 20) -gt $len) { break }
+                                $fs.Position = $descOff
+                                $origFirstThunk = $br.ReadUInt32()
+                                $fs.Position += 8
+                                $nameRva = $br.ReadUInt32()
+                                $firstThunk = $br.ReadUInt32()
+                                if ($origFirstThunk -eq 0 -and $nameRva -eq 0 -and $firstThunk -eq 0) { break }
+                                if ($nameRva -gt 0) {
+                                    $dll = & $readAsciiAt (& $rvaToOff $nameRva)
+                                    if ($dll) { $null = $imports.Add($dll) }
+                                }
+                            }
+                        }
+                    }
+                    if ($delayRva -gt 0) {
+                        $delayOff = & $rvaToOff $delayRva
+                        if ($delayOff -gt 0 -and ($delayOff + 32) -le $len) {
+                            for ($k = 0; $k -lt 128; $k++) {
+                                $descOff = $delayOff + $k * 32
+                                if (($descOff + 32) -gt $len) { break }
+                                $fs.Position = $descOff
+                                $attr = $br.ReadUInt32()
+                                $nameRva = $br.ReadUInt32()
+                                if ($attr -eq 0 -and $nameRva -eq 0) { break }
+                                if ($nameRva -gt 0) {
+                                    $dll = & $readAsciiAt (& $rvaToOff $nameRva)
+                                    if ($dll) { $null = $delayImports.Add($dll) }
                                 }
                             }
                         }
                     }
                 }
             }
-            return [pscustomobject]@{ Bits = $bits; Imports = @($imports) }
+            return [pscustomobject]@{ Bits = $bits; Imports = @($imports); DelayImports = @($delayImports) }
         } finally {
             $fs.Dispose()
         }
     } catch {
         return $res
+    }
+}
+
+function Resolve-OptiProxyRecommendation([string]$ExePath, [string]$RequestedProxy = 'auto', $Compat = $null, $OfficialCache = $null, [string]$DisplayName = '') {
+    $allowed = @('dxgi.dll', 'winmm.dll', 'd3d12.dll', 'winhttp.dll', 'wininet.dll', 'dbghelp.dll', 'version.dll')
+    $req = if ($RequestedProxy) { $RequestedProxy.Trim().ToLowerInvariant() } else { 'auto' }
+    if ($req -ne 'auto' -and ($allowed -notcontains $req)) {
+        throw "Unsupported OptiScaler proxy DLL: $RequestedProxy"
+    }
+    $exeDir = if ($ExePath -and (Test-Path -LiteralPath $ExePath -PathType Leaf)) { Split-Path -Parent $ExePath } elseif ($ExePath -and (Test-Path -LiteralPath $ExePath -PathType Container)) { $ExePath } else { '' }
+    $exeLeaf = if ($ExePath -and (Test-Path -LiteralPath $ExePath -PathType Leaf)) { [IO.Path]::GetFileName($ExePath) } else { '' }
+    $exeStem = if ($exeLeaf) { [IO.Path]::GetFileNameWithoutExtension($exeLeaf) } else { '' }
+
+    $owned = New-Object System.Collections.Generic.List[string]
+    $conflicts = New-Object System.Collections.Generic.List[string]
+    if ($exeDir) {
+        foreach ($name in $allowed) {
+            $p = Join-Path $exeDir $name
+            if (Test-Path -LiteralPath $p -PathType Leaf) {
+                $isOpti = $false
+                try {
+                    $vi = (Get-Item -LiteralPath $p).VersionInfo
+                    $isOpti = (($vi.ProductName + ' ' + $vi.FileDescription) -match 'OptiScaler')
+                } catch { }
+                if ($isOpti) { $owned.Add($name) } else { $conflicts.Add($name) }
+            }
+        }
+    }
+
+    if ($req -ne 'auto') {
+        $hasConflict = $conflicts.Contains($req)
+        $reason = if ($hasConflict) { "用户指定 $req（目录已有同名非 OptiScaler 文件，安装时将自动备份）" } else { "用户指定 $req" }
+        return [pscustomobject]@{
+            Proxy = $req
+            Source = 'explicit'
+            Reason = $reason
+            Candidates = @($req)
+            Conflicts = @($conflicts.ToArray())
+            WikiNote = ''
+        }
+    }
+
+    if ($owned.Count -eq 1) {
+        return [pscustomobject]@{
+            Proxy = $owned[0]
+            Source = 'existing'
+            Reason = "沿用目录已安装的 OptiScaler 代理 $($owned[0])"
+            Candidates = @($owned[0])
+            Conflicts = @($conflicts.ToArray())
+            WikiNote = ''
+        }
+    }
+
+    if ($Compat -and $Compat.special_rules -and $exeLeaf) {
+        foreach ($sr in $Compat.special_rules) {
+            if ($sr.exe -ieq $exeLeaf -and $sr.PSObject.Properties['proxy'] -and $sr.proxy) {
+                $sp = ([string]$sr.proxy).Trim().ToLowerInvariant()
+                if ($allowed -contains $sp) {
+                    return [pscustomobject]@{
+                        Proxy = $sp
+                        Source = 'special-rule'
+                        Reason = "内置规则指定 $sp"
+                        Candidates = @($sp)
+                        Conflicts = @($conflicts.ToArray())
+                        WikiNote = [string]$sr.note
+                    }
+                }
+            }
+        }
+    }
+
+    $wikiEntry = $null
+    if ($OfficialCache -and $OfficialCache.OptiScaler) {
+        $keys = New-Object System.Collections.Generic.List[string]
+        foreach ($srcName in @($DisplayName, $exeStem)) {
+            if (-not $srcName) { continue }
+            foreach ($k in @(Get-GameLookupKeys $srcName)) {
+                $ks = [string]$k
+                if ($ks -and -not $keys.Contains($ks)) { $keys.Add($ks) }
+            }
+        }
+        foreach ($k in $keys) {
+            if ($OfficialCache.OptiScaler.ContainsKey($k)) { $wikiEntry = $OfficialCache.OptiScaler[$k]; break }
+        }
+    }
+
+    $wikiProxies = @()
+    $wikiNote = ''
+    if ($wikiEntry) {
+        $wikiNote = if ($wikiEntry.note) { [string]$wikiEntry.note } else { '' }
+        if ($wikiEntry.PSObject.Properties['proxy_dlls'] -and $wikiEntry.proxy_dlls) {
+            $wikiProxies = @($wikiEntry.proxy_dlls | ForEach-Object { ([string]$_).ToLowerInvariant() } | Where-Object { $allowed -contains $_ })
+        } elseif ($wikiNote) {
+            $wikiProxies = @((Extract-DocProxyHints $wikiNote).Proxies)
+        }
+    }
+
+    # Bounded static PE import walk (direct + delay + local sibling DLLs, never LoadLibrary)
+    $directImp = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
+    $delayImp = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
+    $localDepImp = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
+    if ($ExePath -and (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $visited = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
+        $queue = New-Object System.Collections.Generic.Queue[object]
+        $queue.Enqueue([pscustomobject]@{ Path = $ExePath; Depth = 0 })
+        $filesRead = 0
+        while ($queue.Count -gt 0 -and $filesRead -lt 32 -and $sw.ElapsedMilliseconds -lt 2000) {
+            $cur = $queue.Dequeue()
+            if (-not $visited.Add($cur.Path)) { continue }
+            try {
+                $fi = Get-Item -LiteralPath $cur.Path -Force -ErrorAction Stop
+                if ($fi.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+                if ($fi.Length -gt 8MB) { continue }
+            } catch { continue }
+            $filesRead++
+            $pe = Get-PeInfo $cur.Path
+            foreach ($imp in $pe.Imports) {
+                $il = $imp.ToLowerInvariant()
+                if ($cur.Depth -eq 0) { $null = $directImp.Add($il) } else { $null = $localDepImp.Add($il) }
+            }
+            foreach ($imp in $pe.DelayImports) {
+                $il = $imp.ToLowerInvariant()
+                if ($cur.Depth -eq 0) { $null = $delayImp.Add($il) } else { $null = $localDepImp.Add($il) }
+            }
+            if ($cur.Depth -lt 4 -and $exeDir) {
+                foreach ($imp in ($pe.Imports + $pe.DelayImports)) {
+                    if ($imp -notmatch '\.dll$') { continue }
+                    $sib = Join-Path $exeDir $imp
+                    if ((Test-Path -LiteralPath $sib -PathType Leaf) -and -not $visited.Contains($sib)) {
+                        $queue.Enqueue([pscustomobject]@{ Path = $sib; Depth = $cur.Depth + 1 })
+                    }
+                }
+            }
+        }
+    }
+
+    $ranked = New-Object System.Collections.Generic.List[string]
+    $addRank = {
+        param([string]$nm)
+        if ($nm -and ($allowed -contains $nm) -and -not $ranked.Contains($nm)) { $ranked.Add($nm) }
+    }
+    foreach ($n in $wikiProxies) { if (-not $conflicts.Contains($n)) { & $addRank $n } }
+    foreach ($n in $allowed) { if (-not $conflicts.Contains($n) -and $directImp.Contains($n)) { & $addRank $n } }
+    foreach ($n in $allowed) { if (-not $conflicts.Contains($n) -and $delayImp.Contains($n)) { & $addRank $n } }
+    foreach ($n in $allowed) { if (-not $conflicts.Contains($n) -and $localDepImp.Contains($n)) { & $addRank $n } }
+    foreach ($n in $wikiProxies) { & $addRank $n }
+    foreach ($n in $allowed) { if ($directImp.Contains($n) -or $delayImp.Contains($n) -or $localDepImp.Contains($n)) { & $addRank $n } }
+
+    if ($wikiProxies.Count -gt 0) {
+        $nonDxgi = @($wikiProxies | Where-Object { $_ -ne 'dxgi.dll' -and -not $conflicts.Contains($_) })
+        $pick = if ($nonDxgi.Count -gt 0 -and ($wikiProxies -notcontains 'dxgi.dll' -or $conflicts.Contains('dxgi.dll'))) {
+            $nonDxgi[0]
+        } else {
+            $cleanWiki = @($wikiProxies | Where-Object { -not $conflicts.Contains($_) })
+            if ($cleanWiki.Count -gt 0) { $cleanWiki[0] } else { $wikiProxies[0] }
+        }
+        return [pscustomobject]@{
+            Proxy = $pick
+            Source = 'official-wiki'
+            Reason = "OptiScaler 官方兼容表推荐 $pick（可选：$($wikiProxies -join '/')）"
+            Candidates = @($ranked.ToArray())
+            Conflicts = @($conflicts.ToArray())
+            WikiNote = $wikiNote
+        }
+    }
+
+    if ($ranked.Count -gt 0) {
+        $pick = $ranked[0]
+        $confNote = if ($conflicts.Count -gt 0) { "（已避开同目录冲突：$($conflicts -join ',')）" } else { '' }
+        return [pscustomobject]@{
+            Proxy = $pick
+            Source = 'pe-probe'
+            Reason = "PE 导入探测推荐 $pick$confNote"
+            Candidates = @($ranked.ToArray())
+            Conflicts = @($conflicts.ToArray())
+            WikiNote = $wikiNote
+        }
+    }
+
+    return [pscustomobject]@{
+        Proxy = 'dxgi.dll'
+        Source = 'default'
+        Reason = '默认 dxgi.dll（若加载失败可改选 winmm.dll / version.dll / d3d12.dll）'
+        Candidates = @('dxgi.dll')
+        Conflicts = @($conflicts.ToArray())
+        WikiNote = $wikiNote
     }
 }
 
@@ -352,7 +588,7 @@ function Find-GameMainExe([string]$RootDir, [string]$PreferredRel, $Compat) {
             return (Resolve-Path -LiteralPath $cand).Path
         }
     }
-    $exes = @(Get-ChildItem -LiteralPath $RootDir -Filter '*.exe' -File -Depth 3 -ErrorAction SilentlyContinue |
+    $exes = @(Get-ChildItem -LiteralPath $RootDir -Filter '*.exe' -File -Depth 4 -ErrorAction SilentlyContinue |
         Where-Object {
             $_.FullName -notmatch '\\(_CommonRedist|__Installer|DirectX|Redist|EasyAntiCheat|BattlEye|CrashReport|Intel-NR-Suite|intel-nr-universal-backup)\\' -and
             -not (Test-SkipExe $_.Name $Compat)
@@ -577,6 +813,8 @@ function Analyze-TargetProgram([string]$ExePath, [string]$DisplayName, [string]$
         }
     }
 
+    $proxyRec = Resolve-OptiProxyRecommendation $fullExe 'auto' $Compat $OfficialCache $name
+
     return [pscustomobject]@{
         Name = $name
         Source = $Source
@@ -588,6 +826,10 @@ function Analyze-TargetProgram([string]$ExePath, [string]$DisplayName, [string]$
         IsVideo = $isVideo
         RecommendedRoute = $recRoute
         RecommendReason = $reason
+        RecommendedProxy = $proxyRec.Proxy
+        ProxySource = $proxyRec.Source
+        ProxyReason = $proxyRec.Reason
+        ProxyConflicts = @($proxyRec.Conflicts)
         InstallState = $installState
         InstalledRoute = $installedRoute
         ExePath = $fullExe

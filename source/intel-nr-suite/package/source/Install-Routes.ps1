@@ -28,6 +28,19 @@ if ($Route -eq 'clean-legacy') { Remove-LegacyMods; Finish 0 }
 . (Join-Path $here 'Game-Scanner.ps1')
 $resolvedNrBackend = Resolve-NrBackendProfile $here $NrBackend
 Say "NR backend profile: $resolvedNrBackend (requested: $NrBackend)"
+$proxyRec = $null
+$resolvedProxyName = 'dxgi.dll'
+if ($Route -eq 'optiscaler') {
+    $compatRules = Load-CompatRules $here
+    $officialCompat = Load-OfficialCompatCache $here
+    $reqProxy = if ($ProxyDll) { $ProxyDll } else { 'auto' }
+    $proxyRec = Resolve-OptiProxyRecommendation $exe $reqProxy $compatRules $officialCompat $exeBase
+    $resolvedProxyName = $proxyRec.Proxy
+    Say "OptiScaler proxy DLL: $resolvedProxyName (source: $($proxyRec.Source), requested: $reqProxy) - $($proxyRec.Reason)"
+    if ($proxyRec.Conflicts -and ($proxyRec.Conflicts -contains $resolvedProxyName)) {
+        Say "Notice: existing non-OptiScaler $resolvedProxyName will be backed up before deployment."
+    }
+}
 $optiId = 'optiscaler-' + $OptiScalerVariant
 $opti = Resolve-Dependency $optiId
 $xess = Resolve-Dependency 'xess'
@@ -192,6 +205,8 @@ if ($Route -eq 'dx9') { $ready = $ready -and [bool]$rs -and [bool]$vk -and [bool
 $state = [ordered]@{
     route = $Route; route_dependencies_present = $ready; runtime_tested = $false
     nr_backend = $resolvedNrBackend
+    proxy = $resolvedProxyName
+    proxy_source = if ($proxyRec) { $proxyRec.Source } else { 'host-default' }
     optiscaler_variant = $OptiScalerVariant; nr_full = [bool]($opti -and $models)
     nr_small = [bool]($opti -and $models -and $models.small)
     xess = [bool]$xess; fsr4_xmx_imported = [bool]$fsr; xefg = [bool]$xefg
@@ -202,8 +217,7 @@ try {
     if (Test-Path -LiteralPath $manifest -PathType Leaf) { Say 'Restoring prior installation before reinstalling.'; Remove-Installed }
     Set-Content -LiteralPath $manifest -Value "F $ManifestName" -Encoding UTF8
     if ($Route -eq 'optiscaler') {
-        $proxyName = if ($exeBase -ieq 'ds') { 'winhttp.dll' } else { 'dxgi.dll' }
-        Put-ProcessingRuntime '.' $proxyName
+        Put-ProcessingRuntime '.' $resolvedProxyName
     } else {
         Put-Tree (Join-Path $here 'host') 'Intel-NR-Suite'
         Put-ProcessingRuntime 'Intel-NR-Suite'
