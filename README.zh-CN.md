@@ -1,14 +1,15 @@
 # Intel DLSS5 NR — DX12 通用 / Intel NR Suite
 
-[English](README.md) · [下载 v0.8.0-suite 洁净发布包](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.0-suite) · [版本说明](RELEASE-NOTES.md) · [套件源码说明](source/intel-nr-suite/README.md)
+[English](README.md) · [下载 v0.8.1-suite 洁净发布包](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.1-suite) · [版本说明](RELEASE-NOTES.md) · [套件源码说明](source/intel-nr-suite/README.md)
 
-**[v0.8.0-suite 预发行版](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.0-suite)** 是基于 **v0.8 / v0.8.1 Arc BMG Level Zero ESIMD 后端**构建的 **Intel NR Suite** 洁净本地导入发行候选包（`Intel-NR-Suite.zip`，`38` 个文件，`2,248,832` 字节）：
+**[v0.8.1-suite 预发行版](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.1-suite)** 在已验证的 **v0.8 / v0.8.1 Arc BMG Level Zero ESIMD 冻结基线**之上，新增 **Arc B390 (`PCI\VEN_8086&DEV_B080`, Panther Lake / Xe3) 隔离专属后端路由**（`Intel-NR-Suite.zip`，`42` 个文件，`4,132,956` 字节）：
 
+- **BMG 零回归 + B390 物理隔离**：4 个 BMG 冻结二进制（`runtime/nrvk_bridge.dll`、`nr-intel/full/bmg.zebin`、`nr-intel/small/{bmg.zebin,nrvk_bridge.dll}`）与 `v0.8.0-suite` **100% 逐字节一致**；仅当自动检测到单一启用的 `PCI\VEN_8086&DEV_B080`（或用户通过 `-NrBackend b390` / 管理器下拉框显式指定）时，才部署隔离目录 `nr-intel/b390/{full,small}/{ptl.zebin,nrvk_bridge.dll}`，多 Intel 显卡混合场景默认保守回退 BMG 冻结基线；
 - **纯洁净合规分发**：安装包与新增源码目录均**零第三方二进制、零外部着色器、零模型权重**（`nr-intel/*/assets/cold` 为空），外部组件全部在本地按需导入与缓存；
-- **全新图形化管理器与多路由安装**：双语深色 WPF 界面 `Intel-NR-Manager.cmd`，支持本地游戏/播放器扫描、兼容警示、以及 **Route 1 (原生 DX12)**、**Route 2 (ReShade DX10–12 / Vulkan / DX9 via DXVK + 内置增强视频播放器 MPC-HC)**、**Route 3 (OBS / WGC 外部 1:1 窗口捕获)**、安全清单卸载与本地日志打包；
+- **全新图形化管理器与多路由安装**：双语深色 WPF 界面 `Intel-NR-Manager.cmd`，支持本地游戏/播放器扫描、后端选择（`auto` / `default` / `b390`）、兼容警示，以及 **Route 1 (原生 DX12)**、**Route 2 (ReShade DX10–12 / Vulkan / DX9 via DXVK + 内置增强视频播放器 MPC-HC)**、**Route 3 (OBS / WGC 外部 1:1 窗口捕获)**、安全清单卸载与本地日志打包；
 - **v0.8.1 全分辨率加速与自由分辨率**：取消静态分分辨率图文件与 Vulkan SPV，改为运行期几何动态路由与自由内部高度滑块（支持原生以及任意缩放高度如 `600` / `720` / `900`），通用管线固定为 `NR → SR`。
 
-> **硬件支持路线提示**：当前 `v0.8.0-suite` 集成已验证的 **Arc B580 (BMG)** 后端（以及面向 `v0.7.3` 验证过的 B570）；**Arc B390 (`Xe3 / Panther Lake`)** 后端合入计划在下一里程碑推进。
+> **验证边界说明**：Arc B580 (BMG) 侧已完成 43 组 A-B-B-A 拆项对照并确认维持 `v0.8.1` 冻结内核为 BMG 主线；**Arc B390 隔离后端已通过 60 项离线安装回归、42 文件发布门禁与 XAML 自检，但 B390 实机硬件运行、真实游戏与可选画质开关仍待实机验证**。
 
 ---
 
@@ -39,6 +40,8 @@
 | **Small `1280×720` 原生** | `1280×720` | `0.072 ms` | `5.076–5.092 ms` | `0.058 ms` | **`5.462–5.515 ms`** | `7/7` (`0 FP16 ULP`) | `80.915 dB` | `0.999992` |
 | **Full `1920×1080` 原生** | `1920×1080` | `0.221 ms` | `18.407–18.617 ms` | `0.199 ms` | **`19.284–19.425 ms`** | `7/7` (`0 FP16 ULP`) | `74.913 dB` | `0.999981` |
 | **Small `1920×1080` 原生** | `1920×1080` | `0.221 ms` | `11.076–11.123 ms` | `0.198 ms` | **`11.735–11.770 ms`** | `7/7` (`0 FP16 ULP`) | `80.854 dB` | `0.999992` |
+| **Full `2560×1440` 原生** (`v0.8.1` 基线) | `2560×1440` | — | — | — | **`32.666–32.978 ms`** | `7/7` (`0 FP16 ULP`) | — | — |
+| **Small `2560×1440` 原生** (`v0.8.1` 基线) | `2560×1440` | — | — | — | **`20.011–20.127 ms`** | `7/7` (`0 FP16 ULP`) | — | — |
 | **Full `2560×1440 → 720p`** (`v0.8.1`) | `1280×720` | `0.466 ms` | — | `0.374 ms` | **`9.804 ms`** | `7/7` (`0 FP16 ULP`) | `77.993 dB` | `0.999988` |
 | **Small `2560×1440 → 720p`** (`v0.8.1`) | `1280×720` | `0.467 ms` | — | `0.373 ms` | **`6.127 ms`** | `7/7` (`0 FP16 ULP`) | `80.310 dB` | `0.999992` |
 | **Full / Small `2560×1440 → 600p`** | `1067×600` | — | — | — | 宿主通过 | `7/7` (`0 FP16 ULP`) | — | — |

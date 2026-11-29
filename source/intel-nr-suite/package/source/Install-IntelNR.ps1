@@ -6,6 +6,7 @@
     [string[]]$Skip = @(),
     [ValidateSet('official', 'custom')][string]$OptiScalerVariant = 'official',
     [ValidateSet('obs', 'wgc')][string]$Capture = 'obs',
+    [ValidateSet('auto', 'default', 'b390')][string]$NrBackend = 'auto',
     [switch]$EnableUiMask,
     [switch]$NonInteractive,
     [string]$LogOutput = '',
@@ -145,7 +146,7 @@ if ($Route -ne 'logs') {
         if ($Dll) { $elevated += " -Dll `"$Dll`"" }
         if ($ImportsJson) { $elevated += " -ImportsJson `"$ImportsJson`"" }
         if ($Skip.Count) { $elevated += " -Skip `"$($Skip -join ',')`"" }
-        $elevated += " -OptiScalerVariant $OptiScalerVariant -Capture $Capture"
+        $elevated += " -OptiScalerVariant $OptiScalerVariant -Capture $Capture -NrBackend $NrBackend"
         if ($EnableUiMask) { $elevated += ' -EnableUiMask' }
         if ($NonInteractive) { $elevated += ' -NonInteractive' }
         if ($LogOutput) { $elevated += " -LogOutput `"$LogOutput`"" }
@@ -193,7 +194,7 @@ function Put-File([string]$src, [string]$rel) {
     Unblock-File -LiteralPath $dst -ErrorAction SilentlyContinue
 }
 
-function Put-Tree([string]$src, [string]$rel) {
+function Put-Tree([string]$src, [string]$rel, [string[]]$Include) {
     if (-not (Test-Path -LiteralPath $src -PathType Container)) { throw "缺失目录: $src" }
     Save-Existing $rel
     $dst = Target-Path $rel
@@ -201,6 +202,7 @@ function Put-Tree([string]$src, [string]$rel) {
     New-Item -ItemType Directory -Force -Path $dst | Out-Null
     Record "D $rel"
     foreach ($item in Get-ChildItem -LiteralPath $src -Force) {
+        if ($Include -and $item.Name -notin $Include) { continue }
         Copy-Item -LiteralPath $item.FullName -Destination $dst -Recurse -Force
     }
     Get-ChildItem -LiteralPath $dst -Recurse -File | Unblock-File -ErrorAction SilentlyContinue

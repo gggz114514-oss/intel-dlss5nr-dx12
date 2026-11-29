@@ -1,14 +1,15 @@
 # Intel DLSS5 NR — DX12 Universal / Intel NR Suite
 
-[中文说明](README.zh-CN.md) · [Download v0.8.0-suite Clean Release](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.0-suite) · [Release Notes](RELEASE-NOTES.md) · [Suite Source Guide](source/intel-nr-suite/README.md)
+[中文说明](README.zh-CN.md) · [Download v0.8.1-suite Clean Release](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.1-suite) · [Release Notes](RELEASE-NOTES.md) · [Suite Source Guide](source/intel-nr-suite/README.md)
 
-**[v0.8.0-suite preview](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.0-suite)** delivers the **Intel NR Suite** clean local-import release candidate built around the **v0.8 / v0.8.1 Arc BMG Level Zero ESIMD backend** (`Intel-NR-Suite.zip`, `38` files, `2,248,832` bytes):
+**[v0.8.1-suite preview](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.1-suite)** adds **isolated Arc B390 (`PCI\VEN_8086&DEV_B080`, Panther Lake / Xe3) backend routing** on top of the frozen **v0.8 / v0.8.1 Arc BMG Level Zero ESIMD baseline** (`Intel-NR-Suite.zip`, `42` files, `4,132,956` bytes):
 
+- **BMG Zero-Regression + Isolated B390 Backend**: All 4 frozen BMG binaries (`runtime/nrvk_bridge.dll`, `nr-intel/full/bmg.zebin`, `nr-intel/small/{bmg.zebin,nrvk_bridge.dll}`) remain **100% byte-identical** to `v0.8.0-suite`. Isolated payloads under `nr-intel/b390/{full,small}/{ptl.zebin,nrvk_bridge.dll}` activate only when a single enabled `PCI\VEN_8086&DEV_B080` adapter is detected (or explicitly selected via `-NrBackend b390` / manager UI), falling back conservatively to the standard BMG baseline on mixed Intel multi-GPU setups.
 - **Clean & Weight-Free Distribution**: Zero third-party binaries, external shaders, or model weights are bundled in either the release archive or added source tree (`nr-intel/*/assets/cold` stay empty); external dependencies are imported locally at runtime.
-- **Unified Graphical Manager & Multi-Route Support**: Dark WPF `Intel-NR-Manager.cmd` scanner & manager with compatibility warnings, **Route 1 (Native DX12)**, **Route 2 (ReShade DX10–12 / Vulkan / DX9 via DXVK + built-in MPC-HC enhanced video player)**, **Route 3 (OBS / WGC 1:1 external window capture)**, manifest-tracked uninstall, and local log collection.
+- **Unified Graphical Manager & Multi-Route Support**: Dark WPF `Intel-NR-Manager.cmd` scanner & manager with backend selector (`auto` / `default` / `b390`), compatibility warnings, **Route 1 (Native DX12)**, **Route 2 (ReShade DX10–12 / Vulkan / DX9 via DXVK + built-in MPC-HC enhanced video player)**, **Route 3 (OBS / WGC 1:1 external window capture)**, manifest-tracked uninstall, and local log collection.
 - **v0.8.1 Dynamic Routing & Arbitrary Height**: Replaces static per-resolution graph JSON and Vulkan SPV with runtime geometry routing, arbitrary free-height slider support (`600` / `720` / `900`, etc.), and fixed universal `NR → SR` ordering.
 
-> **Hardware Roadmap**: `v0.8.0-suite` integrates the verified **Arc B580 (BMG)** backend (plus B570 support verified in `v0.7.3`). **Arc B390 (`Xe3 / Panther Lake`)** backend integration is planned for the next milestone.
+> **Validation Scope**: 43 B580 A-B-B-A ablation runs confirmed keeping BMG on frozen `v0.8.1` rather than merging B390 kernel/L0 changes into BMG. The isolated Arc B390 package passed 60 installer regression checks, 42-file clean release validation, and XAML self-test; **live Arc B390 hardware execution, real-game validation, and optional quality toggles remain pending**.
 
 ---
 
@@ -39,6 +40,8 @@ All measurements below were captured on **Intel Arc B580** across **7 frames (GP
 | **Small `1280×720` Native** | `1280×720` | `0.072 ms` | `5.076–5.092 ms` | `0.058 ms` | **`5.462–5.515 ms`** | `7/7` (`0 FP16 ULP`) | `80.915 dB` | `0.999992` |
 | **Full `1920×1080` Native** | `1920×1080` | `0.221 ms` | `18.407–18.617 ms` | `0.199 ms` | **`19.284–19.425 ms`** | `7/7` (`0 FP16 ULP`) | `74.913 dB` | `0.999981` |
 | **Small `1920×1080` Native** | `1920×1080` | `0.221 ms` | `11.076–11.123 ms` | `0.198 ms` | **`11.735–11.770 ms`** | `7/7` (`0 FP16 ULP`) | `80.854 dB` | `0.999992` |
+| **Full `2560×1440` Native** (`v0.8.1` baseline) | `2560×1440` | — | — | — | **`32.666–32.978 ms`** | `7/7` (`0 FP16 ULP`) | — | — |
+| **Small `2560×1440` Native** (`v0.8.1` baseline) | `2560×1440` | — | — | — | **`20.011–20.127 ms`** | `7/7` (`0 FP16 ULP`) | — | — |
 | **Full `2560×1440 → 720p`** (`v0.8.1`) | `1280×720` | `0.466 ms` | — | `0.374 ms` | **`9.804 ms`** | `7/7` (`0 FP16 ULP`) | `77.993 dB` | `0.999988` |
 | **Small `2560×1440 → 720p`** (`v0.8.1`) | `1280×720` | `0.467 ms` | — | `0.373 ms` | **`6.127 ms`** | `7/7` (`0 FP16 ULP`) | `80.310 dB` | `0.999992` |
 | **Full / Small `2560×1440 → 600p`** | `1067×600` | — | — | — | Host passed | `7/7` (`0 FP16 ULP`) | — | — |

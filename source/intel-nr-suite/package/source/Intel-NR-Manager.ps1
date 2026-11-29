@@ -256,6 +256,11 @@ $xaml = @'
                                         <ComboBoxItem Tag="dx9" Content="dx9（DXVK + Vulkan + ReShade 32/64位）"/>
                                         <ComboBoxItem Tag="capture" Content="capture（板块3 便携OBS/WGC 零注入）"/>
                                     </ComboBox>
+                                    <ComboBox x:Name="CmbNrBackend" Width="128" SelectedIndex="0" Foreground="#11151D" Margin="0,0,8,0" ToolTip="仅检测到 B390 (DEV_B080) 时自动切至 B390 专属后端，其他显卡保持标准 BMG 基线">
+                                        <ComboBoxItem Tag="auto" Content="后端: 自动"/>
+                                        <ComboBoxItem Tag="default" Content="后端: 标准BMG"/>
+                                        <ComboBoxItem Tag="b390" Content="后端: B390隔离"/>
+                                    </ComboBox>
                                     <CheckBox x:Name="ChkEnableUiMask" Content="REST遮罩" IsChecked="False" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="可选实验项：仅对64位 DX10/11/12 启用 REST UI遮罩，32位/Vulkan/播放器自动跳过以免闪退"/>
                                     <Button x:Name="BtnInstall" Content="一键安装 / 更新" Style="{StaticResource AccentBtn}" Margin="0,0,6,0"/>
                                     <Button x:Name="BtnUninstall" Content="卸载还原" Style="{StaticResource DangerBtn}" Margin="0,0,6,0"/>
@@ -407,7 +412,7 @@ $controls = @{}
 foreach ($n in @(
     'TxtGpuInfo','TxtCacheSummary','BtnLaunchVideoPlayer','BtnOptiWiki','BtnReShadeDocs','BtnOpenPkg','MainTabs',
     'BtnScan','BtnSyncCompat','BtnAddExe','BtnAddDir','TxtSearch','CmbVariant','GridGames','TxtSelectedTarget',
-    'BannerAntiCheat','TxtAntiCheatWarn','CmbRoute','ChkEnableUiMask','BtnInstall','BtnUninstall','BtnCleanLegacy','BtnLaunchTarget','BtnOpenDir','BtnCollectLogs',
+    'BannerAntiCheat','TxtAntiCheatWarn','CmbRoute','CmbNrBackend','ChkEnableUiMask','BtnInstall','BtnUninstall','BtnCleanLegacy','BtnLaunchTarget','BtnOpenDir','BtnCollectLogs',
     'GridDeps','BtnImportBundleArchive','BtnImportBundleFolder','BtnImportDep','BtnOpenDepUrl','BtnRefreshDeps','TxtDepHint',
     'BtnOpenCaptureLauncher','CmbCapSourceKind','CmbCapInputHeight','ChkFollowSource','TxtFrameRate',
     'CmbPacing','CmbDuplicate','ChkIdleRedraw','TxtIdleRate','ChkXellPacing','ChkRtssSync','BtnSaveCapture','TxtLog'
@@ -471,8 +476,9 @@ function Test-LocalNrReady {
 }
 
 function Refresh-HeaderGpuAndCache {
+    $gpus = @()
     try {
-        $gpus = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue)
+        $gpus = @(Get-CimInstance Win32_VideoController -ErrorAction Stop)
         $intel = @($gpus | Where-Object { $_.PNPDeviceID -match 'VEN_8086' -or $_.Name -match 'Intel' })
         if ($intel.Count) {
             $g = $intel[0]
@@ -486,6 +492,12 @@ function Refresh-HeaderGpuAndCache {
     } catch {
         $controls['TxtGpuInfo'].Text = '显卡能力将在运行时动态探测'
     }
+
+    $preference = [string]$controls['CmbNrBackend'].SelectedItem.Tag
+    $profile = Resolve-NrBackendProfile $here $preference -Adapters $gpus -WarningAction SilentlyContinue
+    $backendText = if ($profile -eq 'b390') { 'B390/PTL 隔离后端' } else { '标准/BMG 冻结后端' }
+    if ($preference -eq 'auto') { $backendText += ' (自动)' }
+    $controls['TxtGpuInfo'].Text += " | 后端路由 $backendText"
 
     $nr = Test-LocalNrReady
     $nrTxt = if ($nr.Full -and $nr.Small) { 'NR Full+Small' } elseif ($nr.Full) { 'NR Full' } else { 'NR 未导入' }
@@ -806,8 +818,9 @@ function Invoke-EnhancedVideoPlayer([switch]$SetupOnly) {
     }
     if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
         $variant = if ($controls['CmbVariant'].SelectedItem) { [string]$controls['CmbVariant'].SelectedItem.Tag } else { 'custom' }
-        Append-Log "正在为内置 MPC-HC 自动部署 ReShade + OptiHost 增强路线 ($variant)..."
-        $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File (Join-Path $here 'Install-IntelNR.ps1') -Target $playerExe -Route reshade -OptiScalerVariant $variant -NonInteractive 2>&1 | Out-String
+        $nrBackend = if ($controls['CmbNrBackend'].SelectedItem) { [string]$controls['CmbNrBackend'].SelectedItem.Tag } else { 'auto' }
+        Append-Log "正在为内置 MPC-HC 自动部署 ReShade + OptiHost 增强路线 ($variant / $nrBackend)..."
+        $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File (Join-Path $here 'Install-IntelNR.ps1') -Target $playerExe -Route reshade -OptiScalerVariant $variant -NrBackend $nrBackend -NonInteractive 2>&1 | Out-String
         foreach ($l in ($out -split "`r?`n")) { if ($l.Trim()) { Append-Log $l.Trim() } }
         if ($LASTEXITCODE -ne 0) { throw "MPC-HC 增强部署失败，退出码 $LASTEXITCODE" }
     } elseif (-not (Get-Process -Name 'OptiHost' -ErrorAction SilentlyContinue)) {
@@ -964,8 +977,9 @@ $controls['BtnInstall'].Add_Click({
 
     $window.Cursor = [System.Windows.Input.Cursors]::Wait
     try {
-        Append-Log "开始安装 [$route / $variant] 到 $($row.ExePath)..."
-        $instArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', (Join-Path $here 'Install-IntelNR.ps1'), '-Target', $row.ExePath, '-Route', $route, '-OptiScalerVariant', $variant, '-NonInteractive')
+        $nrBackend = if ($controls['CmbNrBackend'].SelectedItem) { [string]$controls['CmbNrBackend'].SelectedItem.Tag } else { 'auto' }
+        Append-Log "开始安装 [$route / $variant / $nrBackend] 到 $($row.ExePath)..."
+        $instArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', (Join-Path $here 'Install-IntelNR.ps1'), '-Target', $row.ExePath, '-Route', $route, '-OptiScalerVariant', $variant, '-NrBackend', $nrBackend, '-NonInteractive')
         if ($controls['ChkEnableUiMask'].IsChecked) { $instArgs += '-EnableUiMask' }
         $out = & powershell.exe @instArgs 2>&1 | Out-String
         $code = $LASTEXITCODE
@@ -1112,6 +1126,7 @@ $controls['BtnImportDep'].Add_Click({
     }
 })
 
+$controls['CmbNrBackend'].Add_SelectionChanged({ Refresh-HeaderGpuAndCache })
 $controls['CmbCapSourceKind'].Add_SelectionChanged({
     $sk = [string]$controls['CmbCapSourceKind'].SelectedItem.Tag
     $controls['CmbCapInputHeight'].IsEnabled = ($sk -eq 'video')

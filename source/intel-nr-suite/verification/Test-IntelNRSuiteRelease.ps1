@@ -1,10 +1,11 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$ReleaseRoot,
     [Parameter(Mandatory)][string]$BaselineRoot,
     [Parameter(Mandatory)][string]$Dumpbin,
     [string]$Archive,
-    [string[]]$SourceRoots = @()
+    [string[]]$SourceRoots = @(),
+    [string]$B390Extract = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,7 +15,7 @@ $files = @(Get-ChildItem -LiteralPath $release -Force -Recurse -File)
 $allowedPortableFiles = @(
     'OptiHost.exe', 'OptiHostLauncher.exe',
     'intel_nr_overlay.addon64', 'intel_nr_overlay.addon32',
-    'nrvk_bridge.dll', 'intel_nr_extract.exe', 'bmg.zebin'
+    'nrvk_bridge.dll', 'intel_nr_extract.exe', 'bmg.zebin', 'ptl.zebin'
 )
 $rejectExtensions = @(
     '.asi', '.bin', '.blob', '.dat', '.fx', '.lib', '.onnx', '.pak', '.pdb',
@@ -55,17 +56,54 @@ foreach ($profile in 'full', 'small') {
         Assert-Copy $asset.FullName (Join-Path $profileDir "manifest/$($asset.Name)")
     }
 }
-$smallBridge = Join-Path $release 'nr-intel/small/nrvk_bridge.dll'
-Assert-Copy (Join-Path $baseline 'payload/nr-intel/small/nrvk_bridge.dll') $smallBridge
-$fullHash = (Get-FileHash -LiteralPath (Join-Path $baseline 'payload/nrvk_bridge.dll')).Hash
-$bridgeMatches = @($files | Where-Object {
-    $_.Name -ieq 'nrvk_bridge.dll' -and (Get-FileHash -LiteralPath $_.FullName).Hash -eq $fullHash
-})
-$allBridges = @($files | Where-Object Name -IEQ 'nrvk_bridge.dll')
-$allKernelModules = @($files | Where-Object Name -IEQ 'bmg.zebin')
-if ($allBridges.Count -ne 2 -or $bridgeMatches.Count -ne 1 -or $allKernelModules.Count -ne 2) {
-    throw 'Release must contain exactly two frozen profile modules and the Full/Small bridge pair.'
+Assert-Copy (Join-Path $baseline 'payload/nrvk_bridge.dll') (Join-Path $release 'runtime/nrvk_bridge.dll')
+Assert-Copy (Join-Path $baseline 'payload/nr-intel/small/nrvk_bridge.dll') (Join-Path $release 'nr-intel/small/nrvk_bridge.dll')
+$frozen = @{
+    'runtime/nrvk_bridge.dll' = '0C44E3919D96DE658B010F54CFC5DDF6E0397BC5389FFAF652BEB3861EE8701F'
+    'nr-intel/full/bmg.zebin' = 'DD42D4EFDF95D18148EC9CD2B312EFDE50C17D155A56AEC9E8CFD8885DB15B0A'
+    'nr-intel/small/bmg.zebin' = 'A419135D37848F8E12A0172704483FBF90C782E4D7B9C4010FDB4ECE3B4AEAF8'
+    'nr-intel/small/nrvk_bridge.dll' = '478625BFF72D658AE55F159A46541756E7DC183FA2C59BD5DE2D76077FCB028B'
 }
+$b390 = @{
+    'nr-intel/b390/full/ptl.zebin' = '36AD58BCDE711BD7E5DD0B8DCC77CD3568DD1067EABBE6D1A7D52DD47CCE6B51'
+    'nr-intel/b390/full/nrvk_bridge.dll' = 'B602D5709B55A20507040E3E77D33501A486FC04A812103647D52C2E04C08C3F'
+    'nr-intel/b390/small/ptl.zebin' = '263895E111183377994F7E283E3EB0AE0B849C95CB96BE79C0C3C0E0064FE2EB'
+    'nr-intel/b390/small/nrvk_bridge.dll' = '1C09FFBE26517F99EA6754332020C3E1DB6D06FCABBEC430D181D89393BEF8B8'
+}
+$diskFiles = @($files | ForEach-Object { $_.FullName.Substring($release.Length + 1).Replace('\', '/') })
+$actual = @($diskFiles | Where-Object { $_ -match '(?:^nr-intel/b390/|(?:^|/)(?:nrvk_bridge\.dll|(?:bmg|ptl)\.zebin)$)' })
+$hasB390 = [bool]($B390Extract -or ($diskFiles -match '^nr-intel/b390/|(?:^|/)ptl\.zebin$'))
+$expectedAssets = $frozen.Clone()
+if ($hasB390) {
+    foreach ($rel in $b390.Keys) {
+        $expectedAssets[$rel] = $b390[$rel]
+        if ($B390Extract) {
+            Assert-Copy (Join-Path $B390Extract ($rel -replace '^nr-intel/b390/', '')) (Join-Path $release $rel)
+        }
+    }
+}
+if (Compare-Object @($expectedAssets.Keys) $actual) { throw 'Unexpected bridge or kernel release layout.' }
+foreach ($rel in $expectedAssets.Keys) {
+    if ((Get-FileHash -LiteralPath (Join-Path $release $rel) -Algorithm SHA256).Hash -ne $expectedAssets[$rel]) {
+        throw "Unexpected backend SHA256: $rel"
+    }
+}
+
+$packageManifest = 'PACKAGE-MANIFEST.json'
+$receipt = @(Get-Content -LiteralPath (Join-Path $release $packageManifest) -Raw | ConvertFrom-Json)
+$listed = @($receipt | ForEach-Object { $_.path })
+if (($hasB390 -and $listed.Count -ne 41) -or
+    (Compare-Object @($diskFiles | Where-Object { $_ -ne $packageManifest }) $listed)) {
+    throw 'Package manifest does not account for all expected release files.'
+}
+$hashes = @{}
+foreach ($record in $receipt) {
+    $item = Get-Item -LiteralPath (Join-Path $release $record.path)
+    $hash = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash
+    if ($item.Length -ne $record.bytes -or $hash -ne $record.sha256) { throw "Package manifest mismatch: $($record.path)" }
+    $hashes[$record.path] = $hash
+}
+$hashes[$packageManifest] = (Get-FileHash -LiteralPath (Join-Path $release $packageManifest) -Algorithm SHA256).Hash
 Assert-Copy (Join-Path $baseline 'payload/nr_hdr_proxy.hlsl') (Find-ReleaseFile 'nr_hdr_proxy.hlsl').FullName
 Assert-Copy (Join-Path $baseline 'tools/intel_nr_extract.exe') (Find-ReleaseFile 'intel_nr_extract.exe').FullName
 
@@ -120,6 +158,10 @@ foreach ($name in 'OptiHost.exe', 'OptiHostLauncher.exe') {
 }
 
 foreach ($file in $files | Where-Object Extension -EQ '.ps1') {
+    $bytes = [IO.File]::ReadAllBytes($file.FullName)
+    if ($bytes.Length -lt 3 -or $bytes[0] -ne 239 -or $bytes[1] -ne 187 -or $bytes[2] -ne 191) {
+        throw "PowerShell UTF-8 BOM missing: $($file.Name)"
+    }
     $tokens = $null
     $errors = $null
     $null = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
@@ -137,11 +179,17 @@ if ($Archive) {
                 throw "Archive omits the empty $profile weight directory."
             }
         }
-        $zipFiles = @($entries | Where-Object { !$_.EndsWith('/') } |
-            ForEach-Object { $_ -replace '^Intel-NR-Suite/', '' })
-        $diskFiles = @($files | ForEach-Object { $_.FullName.Substring($release.Length + 1).Replace('\', '/') })
-        if ($null -ne (Compare-Object $diskFiles $zipFiles)) {
-            throw 'Archive and release directory file lists differ.'
+        $zipFiles = @($zip.Entries | Where-Object { $_.Name })
+        $zipPaths = @($zipFiles | ForEach-Object { $_.FullName.Replace('\', '/') -replace '^Intel-NR-Suite/', '' })
+        if (Compare-Object $diskFiles $zipPaths) { throw 'Archive and release directory file lists differ.' }
+        foreach ($entry in $zipFiles) {
+            $rel = $entry.FullName.Replace('\', '/') -replace '^Intel-NR-Suite/', ''
+            $stream = $entry.Open()
+            try {
+                if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $hashes[$rel]) {
+                    throw "Archive SHA256 mismatch: $rel"
+                }
+            } finally { $stream.Dispose() }
         }
     } finally {
         $zip.Dispose()
@@ -153,6 +201,8 @@ if ($Archive) {
     UnknownPayloadFiles = $unknownFiles.Count
     EmptyWeightProfiles = 'full,small'
     FrozenRuntimeAssets = 'SHA256 match'
+    PackageManifestEntries = $receipt.Count
+    B390IsolatedAssets = if ($hasB390) { 'SHA256 match (4 files)' } else { 'absent' }
     ReleasePowerShellAstErrors = 0
     ForbiddenSourceMatches = $sourceMatchCount
     SourceRootsChecked = $SourceRoots.Count

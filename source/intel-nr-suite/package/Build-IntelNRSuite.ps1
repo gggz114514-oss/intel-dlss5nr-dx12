@@ -9,6 +9,7 @@ param(
     [string[]]$HostAsset = @(),
     [string]$License = '',
     [string]$ThirdPartyNotices = '',
+    [string]$B390Extract = '',
     [string]$OutputName = 'Intel-NR-Suite'
 )
 $ErrorActionPreference = 'Stop'
@@ -43,6 +44,13 @@ foreach ($p in @('full', 'small')) {
     Allow (Join-Path $baseline "payload\nr-intel\$p\bmg.zebin") "nr-intel\$p\bmg.zebin"
 }
 Allow (Join-Path $baseline 'payload\nr-intel\small\nrvk_bridge.dll') 'nr-intel\small\nrvk_bridge.dll'
+if ($B390Extract) {
+    $b390 = (Resolve-Path -LiteralPath $B390Extract).Path
+    foreach ($p in @('full', 'small')) {
+        Allow (Join-Path $b390 "$p\ptl.zebin") "nr-intel\b390\$p\ptl.zebin"
+        Allow (Join-Path $b390 "$p\nrvk_bridge.dll") "nr-intel\b390\$p\nrvk_bridge.dll"
+    }
+}
 foreach ($path in $IntegrationConfig) {
     $leaf = [IO.Path]::GetFileName($path)
     if ($leaf -notin @('ReShade.ini', 'ReShadePreset.ini', 'intel_nr_overlay.ini', 'capture_defaults.ini')) { throw "Integration config is outside the owned allowlist: $leaf" }

@@ -1,11 +1,12 @@
-param(
+﻿param(
     [Parameter(Mandatory)][string]$Baseline,
     [Parameter(Mandatory)][string]$HostExe,
     [Parameter(Mandatory)][string]$Launcher,
     [Parameter(Mandatory)][string]$Addon64,
     [Parameter(Mandatory)][string]$Addon32,
     [Parameter(Mandatory)][string]$Model3108,
-    [Parameter(Mandatory)][string]$Model3109
+    [Parameter(Mandatory)][string]$Model3109,
+    [string]$B390Extract = ''
 )
 $ErrorActionPreference = 'Stop'
 $run = Join-Path $PSScriptRoot ('test-work\t' + [guid]::NewGuid().ToString('N').Substring(0, 6))
@@ -44,6 +45,7 @@ function Target([string]$name, [int]$bits = 64) {
 }
 function Run-Install([string]$pkg, [string]$targetDir, [string]$route, [string[]]$extra = @(), [bool]$expectSuccess = $true) {
     $log = Join-Path $run ('call-' + [guid]::NewGuid().ToString('N') + '.log')
+    if ('-NrBackend' -notin $extra) { $extra += @('-NrBackend', 'default') }
     $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File (Join-Path $pkg 'Install-IntelNR.ps1') -Target $targetDir -Route $route -NonInteractive @extra 2>&1 | Out-String
     $code = $LASTEXITCODE
     [IO.File]::WriteAllText($log, $output)
@@ -58,7 +60,9 @@ try {
         Check ($errors.Count -eq 0) ('AST ' + $f.Name)
     }
     $name = 'InstallerChecks-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
-    & (Join-Path $PSScriptRoot 'Build-IntelNRSuite.ps1') -Baseline $Baseline -HostExe $HostExe -Launcher $Launcher -Addon64 $Addon64 -Addon32 $Addon32 -OutputName $name
+    $buildArgs = @{ Baseline = $Baseline; HostExe = $HostExe; Launcher = $Launcher; Addon64 = $Addon64; Addon32 = $Addon32; OutputName = $name }
+    if ($B390Extract) { $buildArgs.B390Extract = $B390Extract }
+    & (Join-Path $PSScriptRoot 'Build-IntelNRSuite.ps1') @buildArgs
     $built = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "release\$name"))
     $pkg = [IO.Path]::GetFullPath((Join-Path $run 'package'))
     Check ($built.StartsWith([IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'release')) + '\') -and $pkg.StartsWith($run + '\')) 'verified test-only move boundaries'
@@ -178,7 +182,7 @@ try {
     if ($LASTEXITCODE) { throw 'Cannot create DXVK tar.gz test fixture.' }
     $imports32 = Join-Path $run 'imports32.json'
     @{ 'reshade' = (Join-Path $fixtures 'ReShade32.dll'); 'dxvk' = $dxvkArchive; 'vulkan-loader' = (Join-Path $fixtures 'vulkan-1.dll') } | ConvertTo-Json | Set-Content -LiteralPath $imports32 -Encoding UTF8
-    $out = Run-Install $pkg $c 'dx9' @('-ImportsJson', $imports32, '-Skip', 'nr-weights,fsr4-xmx,xefg,rest,shader-toggler')
+    $out = Run-Install $pkg $c 'dx9' @('-ImportsJson', $imports32, '-Skip', 'nr-weights,fsr4-xmx,xefg,rest,shader-toggler,vk-registry')
     Check ($out -match 'Imported and cached dxvk' -and ((Get-FileHash -LiteralPath (Join-Path $c 'd3d9.dll')).Hash -eq
         (Get-FileHash -LiteralPath (Join-Path $dxvkDir 'd3d9.dll')).Hash)) 'tar.gz imports nested x86 DXVK from system tar'
     Check ((Test-Path -LiteralPath (Join-Path $c 'intel_nr_overlay.addon32')) -and (Test-Path -LiteralPath (Join-Path $c 'Intel-NR-Suite\OptiHost.exe')) -and (Test-Path -LiteralPath (Join-Path $c 'Start-With-ReShade.cmd'))) 'x86 DX9 deploys DXVK/layer/addon32 and x64 host'
@@ -261,7 +265,80 @@ exit $LASTEXITCODE
     Remove-Item -LiteralPath (Join-Path $broken 'runtime\nr_hdr_proxy.hlsl')
     $out = Run-Install $broken $a 'optiscaler' @('-ImportsJson', $imports, '-Skip', 'nr-weights,fsr4-xmx,xefg') $false
     Check ((File-Snapshot $a) -ceq $before) 'mid-install missing-file failure rolls back byte-exactly'
-    $result = @{ checks = $checks; count = $checks.Count; status = 'pass'; root = $run; limitations = @('Interactive variant answers were scripted. File-dialog and UAC interaction were not automated.', 'TEMP fallback exercised an exact cache-write failure and an OS write-denied cache ACL; the ACL was restored afterward.', 'PE/shader fixtures are parser/copy inputs only and were never loaded or run. They do not verify OptiScaler or shader behavior.', 'No GPU, game, capture or model inference was run.') }
+    if ($B390Extract) {
+        . (Join-Path $pkg 'Game-Scanner.ps1')
+        $supported = [pscustomobject]@{ PNPDeviceID = 'PCI\VEN_8086&DEV_B080&SUBSYS_1234'; ConfigManagerErrorCode = 0 }
+        $other = [pscustomobject]@{ PNPDeviceID = 'PCI\VEN_8086&DEV_E20B'; ConfigManagerErrorCode = 0 }
+        $disabled = [pscustomobject]@{ PNPDeviceID = $supported.PNPDeviceID; ConfigManagerErrorCode = 22 }
+        $different = [pscustomobject]@{ PNPDeviceID = 'PCI\VEN_8086&DEV_B0800'; ConfigManagerErrorCode = 0 }
+        Check ((Resolve-NrBackendProfile $pkg auto -Adapters @($supported)) -eq 'b390') 'auto selects an enabled exact PCI device'
+        Check ((Resolve-NrBackendProfile $pkg auto -Adapters @($other)) -eq 'default' -and
+            (Resolve-NrBackendProfile $pkg auto -Adapters @()) -eq 'default' -and
+            (Resolve-NrBackendProfile $pkg auto -Adapters @($disabled, $different)) -eq 'default' -and
+            (Resolve-NrBackendProfile $pkg auto -Adapters @($supported, $other)) -eq 'default') 'auto uses default for other, missing, disabled, lookalike or ambiguous devices'
+        Check ((Resolve-NrBackendProfile $pkg default -Adapters @($supported)) -eq 'default') 'explicit default overrides a matching device'
+        $target = Target 'b390-target' 64
+        $argsForBoth = @('-OptiScalerVariant', 'custom', '-Skip', 'fsr4-xmx,xefg')
+        $frozenMap = @{
+            'nrvk_bridge.dll' = 'runtime/nrvk_bridge.dll'
+            'nr-intel/full/bmg.zebin' = 'nr-intel/full/bmg.zebin'
+            'nr-intel/small/bmg.zebin' = 'nr-intel/small/bmg.zebin'
+            'nr-intel/small/nrvk_bridge.dll' = 'nr-intel/small/nrvk_bridge.dll'
+        }
+        $ptlMap = @{
+            'nrvk_bridge.dll' = 'nr-intel/b390/full/nrvk_bridge.dll'
+            'nr-intel/full/ptl.zebin' = 'nr-intel/b390/full/ptl.zebin'
+            'nr-intel/small/ptl.zebin' = 'nr-intel/b390/small/ptl.zebin'
+            'nr-intel/small/nrvk_bridge.dll' = 'nr-intel/b390/small/nrvk_bridge.dll'
+        }
+        function Test-DeployedFiles($map) {
+            foreach ($rel in $map.Keys) {
+                $dst = Join-Path $target $rel
+                if (-not (Test-Path -LiteralPath $dst -PathType Leaf) -or
+                    (Get-FileHash -LiteralPath $dst).Hash -ne (Get-FileHash -LiteralPath (Join-Path $pkg $map[$rel])).Hash) { return $false }
+            }
+            return $true
+        }
+        $emptyTarget = File-Snapshot $target
+        $null = Run-Install $pkg $target 'optiscaler' ($argsForBoth + @('-NrBackend', 'default'))
+        $state = Get-Content -Raw -LiteralPath (Join-Path $target 'intel-nr-install.json') | ConvertFrom-Json
+        Check ($state.nr_backend -eq 'default' -and $state.nr_full -and $state.nr_small -and (Test-DeployedFiles $frozenMap) -and
+            -not (Get-ChildItem -LiteralPath $target -Recurse -Filter 'ptl.zebin')) 'explicit default deploys both frozen models and bridges with matching hashes'
+        $null = Run-Install $pkg $target 'remove'
+        Check ((File-Snapshot $target) -ceq $emptyTarget) 'default remove restores target byte-exactly'
+
+        foreach ($profile in 'full', 'small') {
+            $old = Join-Path $target "nr-intel/$profile"
+            New-Item -ItemType Directory -Path $old | Out-Null
+            [IO.File]::WriteAllText((Join-Path $old 'bmg.zebin'), "original $profile module")
+            [IO.File]::WriteAllText((Join-Path $old 'nrvk_bridge.dll'), "original $profile bridge")
+        }
+        $before = File-Snapshot $target
+        $null = Run-Install $pkg $target 'optiscaler' ($argsForBoth + @('-NrBackend', 'b390'))
+        $state = Get-Content -Raw -LiteralPath (Join-Path $target 'intel-nr-install.json') | ConvertFrom-Json
+        Check ($state.nr_backend -eq 'b390' -and $state.nr_full -and $state.nr_small -and (Test-DeployedFiles $ptlMap) -and
+            -not (Get-ChildItem -LiteralPath (Join-Path $target 'nr-intel') -Recurse -Filter 'bmg.zebin') -and
+            -not (Test-Path -LiteralPath (Join-Path $target 'nr-intel/full/nrvk_bridge.dll'))) 'B390 deploys both PTL modules and bridges without stale BMG files'
+        foreach ($profile in 'full', 'small') {
+            $rel = "nr-intel/$profile"
+            Check ((File-Snapshot (Join-Path $target "$rel/manifest")) -ceq (File-Snapshot (Join-Path $pkg "$rel/manifest")) -and
+                (File-Snapshot (Join-Path $target "$rel/assets/cold")) -ceq (File-Snapshot (Join-Path $pkg "$rel/assets/cold"))) "B390 uses validated shared $profile manifest and cache"
+        }
+        $null = Run-Install $pkg $target 'remove'
+        Check ((File-Snapshot $target) -ceq $before) 'B390 remove restores pre-existing bridges, modules and directories byte-exactly'
+
+        $missing = Join-Path $pkg 'nr-intel/b390/small/ptl.zebin'
+        Rename-Item -LiteralPath $missing -NewName 'ptl.test-withheld'
+        try {
+            Check ((Resolve-NrBackendProfile $pkg auto -Adapters @($supported)) -eq 'default') 'auto falls back when one of four payload files is missing'
+            $out = Run-Install $pkg $target 'optiscaler' ($argsForBoth + @('-NrBackend', 'b390'))
+            $state = Get-Content -Raw -LiteralPath (Join-Path $target 'intel-nr-install.json') | ConvertFrom-Json
+            Check ($out -match 'B390 payload is incomplete' -and $state.nr_backend -eq 'default' -and (Test-DeployedFiles $frozenMap)) 'explicit B390 with incomplete payload warns and installs frozen default'
+            $null = Run-Install $pkg $target 'remove'
+            Check ((File-Snapshot $target) -ceq $before) 'fallback remove restores target byte-exactly'
+        } finally { Rename-Item -LiteralPath (Join-Path (Split-Path -Parent $missing) 'ptl.test-withheld') -NewName 'ptl.zebin' }
+    }
+    $result = @{ checks = $checks; count = $checks.Count; status = 'pass'; root = $run; limitations = @('Interactive variant answers were scripted. File-dialog and UAC interaction were not automated.', 'TEMP fallback exercised an exact cache-write failure and an OS write-denied cache ACL; the ACL was restored afterward.', 'PE/shader fixtures are parser/copy inputs only and were never loaded or run. They do not verify OptiScaler or shader behavior.', 'DX9 used the existing vk-registry skip; no registry changes. No GPU, game, capture or model inference was run.') }
     $result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $run 'RESULT.json') -Encoding UTF8
     Write-Host "RESULT: $(Join-Path $run 'RESULT.json')"
 } finally { $env:TEMP = $savedTemp; $env:TMP = $savedTmp }

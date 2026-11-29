@@ -25,6 +25,9 @@ if ($Route -eq 'remove') { Remove-Installed; Finish 0 }
 if ($Route -eq 'clean-legacy') { Remove-LegacyMods; Finish 0 }
 
 . (Join-Path $here 'deps\Import-Dependencies.ps1')
+. (Join-Path $here 'Game-Scanner.ps1')
+$resolvedNrBackend = Resolve-NrBackendProfile $here $NrBackend
+Say "NR backend profile: $resolvedNrBackend (requested: $NrBackend)"
 $optiId = 'optiscaler-' + $OptiScalerVariant
 $opti = Resolve-Dependency $optiId
 $xess = Resolve-Dependency 'xess'
@@ -68,12 +71,29 @@ function Put-CachedFiles([string]$root, [string]$relative) {
 
 function Put-ProcessingRuntime([string]$relative, [string]$proxyName = 'dxgi.dll') {
     if ($opti) { Put-File (Join-Path $opti 'OptiScaler.dll') (Join-Path $relative $proxyName) }
-    foreach ($name in @('nrvk_bridge.dll', 'nr_hdr_proxy.hlsl')) {
-        Put-File (Join-Path $here "runtime\$name") (Join-Path $relative $name)
-    }
-    if ($models) {
-        Put-Tree (Join-Path $models.root 'full') (Join-Path $relative 'nr-intel\full')
-        if ($models.small) { Put-Tree (Join-Path $models.root 'small') (Join-Path $relative 'nr-intel\small') }
+    if ($resolvedNrBackend -eq 'b390') {
+        Put-File (Join-Path $here 'nr-intel\b390\full\nrvk_bridge.dll') (Join-Path $relative 'nrvk_bridge.dll')
+        Put-File (Join-Path $here 'runtime\nr_hdr_proxy.hlsl') (Join-Path $relative 'nr_hdr_proxy.hlsl')
+        foreach ($profile in 'full', 'small') {
+            $dest = Join-Path $relative "nr-intel\$profile"
+            if ($models -and $models[$profile]) {
+                Put-Tree (Join-Path $models.root $profile) $dest -Include 'manifest', 'assets'
+            } else {
+                Save-Existing $dest
+            }
+            Put-File (Join-Path $here "nr-intel\b390\$profile\ptl.zebin") (Join-Path $dest 'ptl.zebin')
+            if ($profile -eq 'small') {
+                Put-File (Join-Path $here 'nr-intel\b390\small\nrvk_bridge.dll') (Join-Path $dest 'nrvk_bridge.dll')
+            }
+        }
+    } else {
+        foreach ($name in @('nrvk_bridge.dll', 'nr_hdr_proxy.hlsl')) {
+            Put-File (Join-Path $here "runtime\$name") (Join-Path $relative $name)
+        }
+        if ($models) {
+            Put-Tree (Join-Path $models.root 'full') (Join-Path $relative 'nr-intel\full')
+            if ($models.small) { Put-Tree (Join-Path $models.root 'small') (Join-Path $relative 'nr-intel\small') }
+        }
     }
     Put-CachedFiles $xess $relative
     Put-CachedFiles $xefg $relative
@@ -171,6 +191,7 @@ if ($Route -eq 'vulkan') { $ready = $ready -and [bool]$rs -and [bool]$vk }
 if ($Route -eq 'dx9') { $ready = $ready -and [bool]$rs -and [bool]$vk -and [bool]$dxvk }
 $state = [ordered]@{
     route = $Route; route_dependencies_present = $ready; runtime_tested = $false
+    nr_backend = $resolvedNrBackend
     optiscaler_variant = $OptiScalerVariant; nr_full = [bool]($opti -and $models)
     nr_small = [bool]($opti -and $models -and $models.small)
     xess = [bool]$xess; fsr4_xmx_imported = [bool]$fsr; xefg = [bool]$xefg

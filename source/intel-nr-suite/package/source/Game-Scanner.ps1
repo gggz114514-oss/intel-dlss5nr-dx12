@@ -738,3 +738,30 @@ function Scan-InstalledTargets([string]$PackageRoot, [string[]]$CustomPaths = @(
 
     return @($results | Sort-Object @{ Expression = { $_.InstallState -like '已安装*' }; Descending = $true }, Source, Name)
 }
+
+
+function Resolve-NrBackendProfile(
+    [string]$PackageRoot,
+    [ValidateSet('auto', 'default', 'b390')][string]$Preference = 'auto',
+    [object[]]$Adapters
+) {
+    if ($Preference -eq 'default') { return 'default' }
+    foreach ($profile in 'full', 'small') {
+        foreach ($name in 'ptl.zebin', 'nrvk_bridge.dll') {
+            if (-not (Test-Path -LiteralPath (Join-Path $PackageRoot "nr-intel\b390\$profile\$name") -PathType Leaf)) {
+                if ($Preference -eq 'b390') { Write-Warning 'B390 payload is incomplete. Using the standard NR backend.' }
+                return 'default'
+            }
+        }
+    }
+    if ($Preference -eq 'b390') { return 'b390' }
+    if (-not $PSBoundParameters.ContainsKey('Adapters')) {
+        try { $Adapters = @(Get-CimInstance Win32_VideoController -ErrorAction Stop) }
+        catch { return 'default' }
+    }
+    $intel = @($Adapters | Where-Object { $_.ConfigManagerErrorCode -eq 0 -and $_.PNPDeviceID -match '^PCI\\VEN_8086&DEV_' })
+    $b390Id = '^PCI\\VEN_8086&DEV_B080(?:&|$)'
+    # With multiple Intel device types, the installer cannot know which adapter the application selects.
+    if (($intel.PNPDeviceID -match $b390Id) -and -not ($intel.PNPDeviceID -notmatch $b390Id)) { return 'b390' }
+    return 'default'
+}

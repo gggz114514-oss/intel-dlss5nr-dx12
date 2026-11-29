@@ -1,5 +1,18 @@
 # Intel NR 版本说明
 
+## [v0.8.1-suite](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.1-suite)
+
+- **新增 Arc B390 (`PCI\VEN_8086&DEV_B080`, Panther Lake / Xe3) 隔离专属后端路由**：
+  - 发布洁净包 `Intel-NR-Suite.zip`（`42` 个文件 / `41` 项清单，`4,132,956` 字节；零第三方二进制、零外部着色器、零模型权重）；
+  - 在包内新增隔离目录 `nr-intel/b390/{full,small}/{ptl.zebin,nrvk_bridge.dll}`，共享原有 `manifest/*` 与 `assets/cold/` 权重提取缓存；
+  - CLI (`Install-IntelNR.ps1 -NrBackend auto|default|b390`)、UAC 提权与 GUI (`Intel-NR-Manager.ps1`) 共用同一后端选择规则：仅检测到单一启用的 `PCI\VEN_8086&DEV_B080` 且 4 文件齐全时自动切换 B390，混合多 Intel PCI 适配器默认保守回退 BMG 冻结基线；
+  - **BMG 零回归保证**：`runtime/nrvk_bridge.dll`、`nr-intel/full/bmg.zebin`、`nr-intel/small/{bmg.zebin,nrvk_bridge.dll}` 与 `v0.8.0-suite` **100% 逐字节一致**。
+- **B580 43 组 A-B-B-A 拆项复验结论**：经本机 Arc B580 实测，B390 的 L0 Immediate 调度与 `swizzle_mn<4>` 在 B580 上未带来正收益（原生 1440p 回退 `-0.90%~-1.07%`），故 BMG 主线明确维持 `v0.8.1` 冻结基线；补充测量 B580 原生 `2560×1440` 基线耗时（Full `32.666–32.978 ms`、Small `20.011–20.127 ms`）。
+- **门禁验证**：`Test-Installer.ps1` **60/60** 通过、`Test-IntelNRSuiteRelease.ps1` **42 文件**全过（`ForbiddenSourceMatches=0`）、`-SelfTestXaml` 通过。**B390 真机硬件运行与真实游戏仍待验证**。
+- SHA256 校验：
+  - `Intel-NR-Suite.zip`: `349b7b30452318219642a089dbb931a0ee8e3514db8535a6474ba65b8a243a2d`
+  - `host/OptiHost.exe`: `db39b09584476fce965bb92adc8f2e7fb51eee2503db941ccfb48b5df70ac8d4`
+
 ## [v0.8.0-suite](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.0-suite)
 
 - 发布基于 **v0.8 / v0.8.1 Arc BMG Level Zero ESIMD 后端**的 **Intel NR Suite** 纯洁净集成分发候选包（`Intel-NR-Suite.zip`，`38` 个文件，`2,248,832` 字节；零第三方二进制、零外部着色器、零模型权重，本地按需导入依赖）。**Arc B390 (`Xe3 / PTL`)** 后端适配计划于下一阶段合入。
