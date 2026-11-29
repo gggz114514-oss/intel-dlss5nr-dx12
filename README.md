@@ -1,6 +1,6 @@
 # Intel DLSS5 NR — DX12 Universal / Intel NR Suite
 
-[中文说明](README.zh-CN.md) · [Download v0.8.2-suite Clean Release](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.2-suite) · [Release Notes](RELEASE-NOTES.md) · [Suite Source Guide](source/intel-nr-suite/README.md)
+[中文说明](README.zh-CN.md) · [Download v0.8.2-suite Clean Release](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.2-suite) · [Release Notes](RELEASE-NOTES.md) · [Full Optimization History (Vulkan → ESIMD)](docs/optimization/FULL-HISTORY.md) · [Suite Source Guide](source/intel-nr-suite/README.md)
 
 **[v0.8.2-suite preview](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.2-suite)** adds **3-tier OptiScaler proxy DLL detection and manual selection** on top of the frozen **v0.8.1 Arc BMG baseline** and **isolated Arc B390 (`PCI\VEN_8086&DEV_B080`) backend** (`Intel-NR-Suite.zip`, `42` files, `4,066,459` bytes):
 
@@ -116,6 +116,6 @@ See [LICENSES.md](LICENSES.md), [source/intel-nr-suite/THIRD-PARTY-NOTICES.txt](
 
 ## Development & Diagnostics
 
-- [Intel NR Suite Source & Build Guide](source/intel-nr-suite/README.md) · [DX12 Host Source & Build](docs/DX12-DEVELOPMENT.md) · [Small GPU-hang Investigation](docs/optimization/SMALL-GPU-HANG-20261103.md) · [Iteration Archive](docs/ITERATION-ARCHIVE.md) · [Porting](PORTING.md) · [Recovery](docs/RECOVERY.md) · [Index](docs/INDEX.md)
+- [Full Optimization History (Vulkan → ESIMD)](docs/optimization/FULL-HISTORY.md) · [Intel NR Suite Source & Build Guide](source/intel-nr-suite/README.md) · [DX12 Host Source & Build](docs/DX12-DEVELOPMENT.md) · [Small GPU-hang Investigation](docs/optimization/SMALL-GPU-HANG-20261103.md) · [Iteration Archive](docs/ITERATION-ARCHIVE.md) · [Porting](PORTING.md) · [Recovery](docs/RECOVERY.md) · [Index](docs/INDEX.md)
 
 Use the diagnostic ZIP export route (or legacy `Collect-Logs.cmd`) to collect logs locally for troubleshooting. Logs are never uploaded automatically and contain no game saves or captured frames.

@@ -1,6 +1,6 @@
 # Intel DLSS5 NR — DX12 通用 / Intel NR Suite
 
-[English](README.md) · [下载 v0.8.2-suite 洁净发布包](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.2-suite) · [版本说明](RELEASE-NOTES.md) · [套件源码说明](source/intel-nr-suite/README.md)
+[English](README.md) · [下载 v0.8.2-suite 洁净发布包](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.2-suite) · [版本说明](RELEASE-NOTES.md) · [完整优化历程 (Vulkan → ESIMD)](docs/optimization/FULL-HISTORY.md) · [套件源码说明](source/intel-nr-suite/README.md)
 
 **[v0.8.2-suite 预发行版](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.2-suite)** 在冻结的 **v0.8.1 Arc BMG Level Zero ESIMD 基线** 与 **Arc B390 (`PCI\VEN_8086&DEV_B080`) 隔离专属后端**之上，新增 **OptiScaler 三层代理 DLL 自动探测与手动切换机制**（`Intel-NR-Suite.zip`，`42` 个文件，`4,066,459` 字节）：
 
@@ -117,6 +117,6 @@
 
 ## 开发、排障与恢复
 
-- [Intel NR Suite 源码与构建说明](source/intel-nr-suite/README.md) · [DX12 宿主源码与上游构建](docs/DX12-DEVELOPMENT.md) · [Small 挂死排查笔记](docs/optimization/SMALL-GPU-HANG-20261103.md) · [版本归档](docs/ITERATION-ARCHIVE.md) · [其他游戏移植](PORTING.md) · [恢复说明](docs/RECOVERY.md) · [文档索引](docs/INDEX.md)
+- [完整优化历程 (Vulkan → ESIMD)](docs/optimization/FULL-HISTORY.md) · [Intel NR Suite 源码与构建说明](source/intel-nr-suite/README.md) · [DX12 宿主源码与上游构建](docs/DX12-DEVELOPMENT.md) · [Small 挂死排查笔记](docs/optimization/SMALL-GPU-HANG-20261103.md) · [版本归档](docs/ITERATION-ARCHIVE.md) · [其他游戏移植](PORTING.md) · [恢复说明](docs/RECOVERY.md) · [文档索引](docs/INDEX.md)
 
 故障排查时可在套件内运行日志导出路由（或旧包 `Collect-Logs.cmd`）在本地生成诊断 ZIP。日志不会自动上传，不含游戏存档或捕获帧；反馈时请附显卡型号、驱动版本、目标应用、模型档位、NR 分辨率与复现步骤。

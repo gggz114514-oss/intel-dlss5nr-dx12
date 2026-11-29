@@ -1,42 +1,28 @@
-# FP16 优化记录 / FP16 optimization record
+# 优化记录总览 / Optimization Record Overview
 
-当前用户版本为 **v0.4.0-dx12**：OPT 通用桥、Full／新 Small、原生自动与 720/540/480/360p 处理档位。[安装入口](../../INSTALL.md) · [当前构建与验证](BUILD-AND-VALIDATION.md) · [Small 稳定性经验](SMALL-GPU-HANG-20261103.md)。
+当前主线版本为 **[v0.8.2-suite](../../README.zh-CN.md)**（**Level Zero + Intel ESIMD 原生后端** + **Arc B390 隔离路由** + **OptiScaler 三层代理 DLL 探测**）。[首页](../../README.zh-CN.md) · [发布说明](../../RELEASE-NOTES.md) · [Small 稳定性经验](SMALL-GPU-HANG-20261103.md)。
 
-本目录保留各轮优化的日期、父臂和 720p 计时口径。Git 保存源码、方法与清单；完整用户安装包在 Release，包含匹配的运行时、模型及依赖。诊断采集帧和私人日志不进入公开源码。
+**特别鸣谢两个 AMD 社区项目：** [望月 DLSSNR-AMD](https://github.com/mochizuki0323/DLSSNR-AMD) 的网络组织、生产消费布局与模型工具，以及 [TheAutomatic/dlss-5-amd-project](https://github.com/TheAutomatic/dlss-5-amd-project) 的 OPT 通用宿主与游戏接入。[来源与许可边界](AMD-ATTRIBUTION.md)。
 
-**特别鸣谢两个 AMD 社区项目：** [望月 DLSSNR-AMD](https://github.com/mochizuki0323/DLSSNR-AMD) 的网络组织、生产消费布局与模型工具，以及 [TheAutomatic/dlss-5-amd-project](https://github.com/TheAutomatic/dlss-5-amd-project) 的 OPT 通用宿主与游戏接入。Intel XMX 的 lane/fragment、供料和生命周期按 B580 实现。[来源与许可边界](AMD-ATTRIBUTION.md)。
+## 完整演进路线（Arc B580，1280×720 NR）
 
-## 完整演进
+请先阅读 **[完整优化历程：从 50.82 ms 到 8.42 ms（Vulkan → Level Zero ESIMD）](FULL-HISTORY.md)**，完整记录项目从早期 Vulkan 278 派发一路演进到当前 Level Zero ESIMD 与洁净多架构套件的全过程：
 
-**Full 从 50.821 ms 优化到 17.450 ms，278→232 派发。** 阅读 [完整优化历程](FULL-HISTORY.md)，从第一轮 AMD 方法适配、供料与生命周期，到 VK102、C32 整链、全后端推广。下方 13 步表是最后一轮，不是整个项目的起点。
+| 阶段里程碑 | 后端栈 | Full 720p | Small 720p | 备注 |
+|---|---|---:|---:|---|
+| 2026-10-15 初始基线 | Vulkan FP16 (278 派发) | `50.821 ms` | — | 初始 XMX 协同矩阵基线 |
+| 2026-10-27 `v0.4.0-dx12` | Vulkan FP16 (232 / 108 派发) | `17.450 ms` | `9.980 ms` | AMD 方法移植 + 全后端 13 步收口 |
+| 2026-11-18 `K6` 冻结 | Pure-Vulkan (193 派发) | `12.475 ms` | `7.889 ms` | 全 128 GRF 0 spill；`W5-4`/`W5-5` 证实纯 Vulkan 撞墙 |
+| 2026-11-27 `Stage-2` | Level Zero + ESIMD (纯设备) | **`8.418 ms`** | **`4.776 ms`** | Full 40 核 / Small 42 核全 128 GRF 0 spill、无损 8-bit 权重压缩、全图 0 ULP |
+| 2026-11-27~29 `v0.8.0–v0.8.2-suite` | D3D12↔L0 宿主整链 (含 Prepare/Recover/同步) | **`9.105–9.397 ms`** | **`5.462–5.515 ms`** | `event-slots` 零尖峰步调；`1440p→720p` 缩放整链 `9.804 / 6.127 ms` |
 
-## 当前保留的网络与历史计时
+## 本目录专题文档
 
-| 入口 | 发布源码 | 规模 | 历史实测口径 |
-|---|---|---|---|
-| `-Profile vk102`（Full） | `source/network-fp16-20261027` | 152 行、502 buffers、232 派发、39 shader | handoff 18.724 → 17.450 ms，同批节省 1.273430 ms |
-| `-Profile small`（新版） | `source/network-small-20261028` | 76 行、222 buffers、108 派发、39 shader | 修正范围的旧 Small 14.324 → 9.980 ms，同批固定输入 |
+- **[完整优化历程（Vulkan → Level Zero ESIMD）](FULL-HISTORY.md)**：2026-10-15 至 2026-11-29 全部阶段数据、架构转折点与负结论实证。
+- **[Vulkan 阶段深度技术复盘](TECHNICAL-RETROSPECTIVE.md)**：展开 Vulkan 阶段 12 个技术主题并链接对应源码。
+- **[优化方法与过程](METHODS.md)**：删交接、保留并行、控制寿命及失败后如何追查实现。
+- **[Vulkan v0.4 最后一轮 13 步采纳表](ACCEPTED-STEPS.md)**：2026-10-27 全后端 13 步采纳与组合结果。
+- **[Small GPU 挂死根因排查笔记](SMALL-GPU-HANG-20261103.md)**：4–64 KiB 缓冲对齐根因分析与验证。
+- **[历史流式处理专题](STREAMING.md)** · **[历史构建与验证](BUILD-AND-VALIDATION.md)** · **[历史构建记录 2026-10-24](BUILD-VERIFICATION-20261024.md)**。
 
-**Small 就是新的约 9 ms 版本，不是旧 118 派发版本。** 两个旧源码目录仍保留作为历史来源和少量共用模块；当前 profile 均指向新目录。Small 不是 Full 权重直接减半：保留自身模型权重、五个偏移专用核、范围修正和新的计划接线。
-
-Full 原研究计划 SHA256：`bc34404c00a52a02b5be77cbb167e71cb3965536f634ecd1bed663c002e45df6`。
-Small 原研究计划 SHA256：`cf1d1fac922c33e31793a4a1c828364577c40fb26bef8ff5a6b6a23c5cdaf80b`。
-发布计划使用相对路径和运行时输入；shader、权重、PUSH、绑定、网格、POLICY、HISTORY 已逐项核对，原研究身份与发布身份分别记录。
-
-## 如何阅读
-
-- [深度技术复盘](TECHNICAL-RETROSPECTIVE.md)：从原数据流到具体实现，展开十二个技术主题并链接当前源码。
-- [完整安装教程](../USER-GUIDE.zh-CN.md)：完整安装包的安装、设置、卸载与日志导出。
-
-- [优化方法与过程](METHODS.md)：删交接、保留并行、控制寿命及失败后如何追查实现。
-- [最后一轮逐步收益](ACCEPTED-STEPS.md)：2026-10-27 全后端 13 步采纳与组合结果。
-- [构建与验证](BUILD-AND-VALIDATION.md)：重建精度约束、Small 特殊资源、验证范围。
-- `full-confirm6.json`、`small-timing.json`：对应历史网络批次的原始汇总。私有桥研究另存于标注日期的历史专题。
-
-测量分为网络时间、游戏帧周期和构建复现三类，详细协议与版本身份见对应记录。
-
-## English summary
-
-The default profiles now select the accepted 232-dispatch Full and **108-dispatch optimized Small**, not the legacy 118-dispatch Small. The current Vulkan implementation substantially references **mochizuki0323 / DLSSNR-AMD**, a community MIT project, including network organization and producer/consumer design. Credit is not limited to model extraction tools.
-
-The Full campaign's direct paired gain is 1.273430 ms (95% CI 1.251966–1.294894). Optimized Small measured 9.980 ms in its fixed-input batch. Build reproduction and historical GPU acceptance are distinct; see the linked records for exact boundaries.
+> 历史 Vulkan 源码快照（`source/network-fp16-20261027`、`source/network-small-20261028`）与原始 JSON 统计（`full-confirm6.json`、`small-timing.json`）均原样保留用于溯源；当前生产套件源码位于 [`source/intel-nr-suite/`](../../source/intel-nr-suite/README.md)。

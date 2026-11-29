@@ -1,29 +1,30 @@
-# 文档索引 — v0.4.0 DX12 通用版
+# 文档索引 — Intel NR Suite (`v0.8.2-suite`)
 
 ## 当前用户入口
 
-- [首页与完整包下载](../README.zh-CN.md)
-- [安装、默认设置、卸载与日志](../INSTALL.md)
+- [首页与 v0.8.2-suite 下载](../README.zh-CN.md) · [English README](../README.md)
+- [发布说明](../RELEASE-NOTES.md)
+- [套件源码与构建说明](../source/intel-nr-suite/README.md)
+- [历史 DX12 安装、默认设置、卸载与日志](../INSTALL.md)
 - [FSR XMX 安装与设置](FSR-XMX-INSTALL.md)
 - [其他 DX12 游戏接入](../PORTING.md)
-- [GPL／MIT 与两个 AMD 社区项目鸣谢](../LICENSES.md)
-- [发布说明](../RELEASE-NOTES.md)
+- [GPL／MIT 与开源组件鸣谢](../LICENSES.md)
 
-## 当前维护与源码
+## 完整优化历程与技术资料（Vulkan → Level Zero ESIMD）
 
-- [固定 OPT 上游、Intel 覆盖和构建](DX12-DEVELOPMENT.md)
+- **[完整优化历程：从 50.82 ms 到 8.42 ms](optimization/FULL-HISTORY.md)**（2026-10-15 Vulkan 初始基线 → `v0.4` → `K6` 封顶 → Level Zero ESIMD `v0.8.0–v0.8.2-suite`）
+- [优化记录总览](optimization/README.md)
+- [Vulkan 阶段深度技术复盘](optimization/TECHNICAL-RETROSPECTIVE.md)
+- [优化方法与退化追因](optimization/METHODS.md)
 - [Small 挂死完整经验笔记](optimization/SMALL-GPU-HANG-20261103.md)
-- [完整包文件身份](releases/20261103-package-manifest.json)
-- [模型生成](../ASSETS.md)
-- [实验工具](../tools/experiments/README.md)
-- [项目恢复](RECOVERY.md)
-
-## 历史与优化资料
-
-- [Full 从 50.821 ms 到 17.450 ms](optimization/FULL-HISTORY.md)
-- [逐族优化方法](optimization/TECHNICAL-RETROSPECTIVE.md)
 - [AMD 参考与迁移边界](optimization/AMD-ATTRIBUTION.md)
+
+## 维护、归档与历史资料
+
+- [版本迭代归档 (v0.4–v0.7.3)](ITERATION-ARCHIVE.md)
+- [固定 OPT 上游、Intel 覆盖和构建](DX12-DEVELOPMENT.md)
+- [模型生成说明](../ASSETS.md)
 - [2026-11-01 多分辨率验证](MULTIRES-20261101.md)
 - [2026-11-01 源码构建记录](../BUILD-VERIFICATION.md)
-
-Full／Small 网络计时保留各自批次。旧私有桥专题仅作历史研究，不列入当前性能汇总。普通用户走本页当前安装入口；历史文档中的 Python／SDK／私有 ASI 构建步骤用于开发恢复，不是新通用安装步骤。
+- [实验工具](../tools/experiments/README.md)
+- [项目恢复](RECOVERY.md)
