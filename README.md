@@ -93,40 +93,50 @@ Reference DX12 rendering executables tested in earlier `v0.7.3` / `v0.4.0` relea
 
 ---
 
-## Special Thanks & Licensing
+## Special Thanks, References & Dependencies
 
-This project stands on the shoulders of many outstanding open-source projects and community authors. Sincere thanks to every upstream contributor:
+This project stands on the shoulders of many open-source projects, authors, and community creators. We gratefully acknowledge every upstream reference, dependency, and contributor below:
 
-### Core Neural Rendering & Upstream Host Foundations
-- **[mochizuki0323 / DLSSNR-AMD (望月)](https://github.com/mochizuki0323/DLSSNR-AMD)** (MIT) — model unpacking, network organization, producer/consumer layouts, input processing, and Vulkan queue reference.
-- **[TheAutomatic / dlss-5-amd-project](https://github.com/TheAutomatic/dlss-5-amd-project)** (GPL-3.0) — universal DX12 host, input contracts, resource lifecycle, and panel integration base (retaining upstream credits to **Dagherbou**, **wilsjo2**, **MatheusGViana**, and **neural-amd-opti**).
-- **[OptiScaler — optiscaler/OptiScaler](https://github.com/optiscaler/OptiScaler)** (GPL-3.0) — native DX12 upscaling/frame-gen middleware, official Wiki proxy compatibility list, and plugin ecosystem.
+### Community Creators & Special Thanks
+- **Bilibili creators 「未完灬丶待續」 and 「政宗SAMA」**: Special thanks for community testing, technical inspiration, workflow validation, and sharing feedback.
+- **Community FSR 4 Intel XMX & Arc B390 (`Xe3 / PTL`) contributors**: Thanks to community contributors for FSR 4 Intel XMX compatibility research and Arc B390 hardware kernel bring-up & testing.
 
-### Cross-API Capture, Optical Flow, UI & Injection
-- **[crosire (Patrick Mours) — ReShade / ReShade SDK / reshade-shaders](https://github.com/crosire/reshade)** (BSD-3-Clause) — cross-API DX9/10/11/12/Vulkan add-on API and common shader includes.
-- **[ocornut (Omar Cornut) — Dear ImGui](https://github.com/ocornut/imgui)** (MIT) — in-game real-time control panel and performance HUD inside the unified DX12 Presenter.
-- **[MK-JH (tegraultra) — OptiCaptureHost](https://github.com/tegraultra/OptiCaptureHost)** (GPL-3.0) — external host process and cross-process frame consumer foundation.
-- **[Blinue — Magpie](https://github.com/Blinue/Magpie)** & **[SAOG0721 — Magpie Experimental](https://github.com/SAOG0721/Magpie)** (GPL-3.0) — window capture pacing, duplicate-frame detection, and motion guidance references.
-- **[Tsuda Kageyu — MinHook](https://github.com/TsudaKageyu/minhook)** (including HDE32/64 by Vyacheslav Patkov, BSD-2-Clause) — minimalistic x64/x86 API hooking library.
-- **[vortigern11 — vort_Shaders (`vort_Motion.fx`)](https://github.com/vortigern11/vort_Shaders)** — ReShade optical-flow shader powering live hot-switching alongside AMD Optical Flow.
-- **[4lex4nder — ReshadeEffectShaderToggler (REST)](https://github.com/4lex4nder/ReshadeEffectShaderToggler)** & **[FransBouma — ShaderToggler](https://github.com/FransBouma/ShaderToggler)** — optional UI/HUD masking compatibility add-ons.
+### DLSS 5 Neural Rendering & OptiScaler Host Core References
+- **[mochizuki0323 (Mochizuki / 望月) — DLSSNR-AMD](https://github.com/mochizuki0323/DLSSNR-AMD)** (MIT): Core architectural reference for model extraction/unpacking, Swin/Attention/FFN/DS/UPS network organization, and producer-consumer tensor layouts.
+- **[TheAutomatic — dlss-5-amd-project](https://github.com/TheAutomatic/dlss-5-amd-project)** (GPL-3.0; upstream chain also credits **OptiScaler**, **Dagherbou**, **wilsjo2**, **MatheusGViana**, and **neural-amd-opti**): Base for the DX12 universal bridge host, input contracts, resource lifecycle, queue submission, and in-game menu.
+- **[lmxxf (Kien) — dlss5-on-amd-9070xt-porting](https://github.com/lmxxf/dlss5-on-amd-9070xt-porting)** (MIT): Reference for multi-pass history handling, input/output codec design, and native rendering path exploration.
+- **[cdozdil & OptiScaler Team — OptiScaler](https://github.com/optiscaler/OptiScaler)** (GPL-3.0): Native DX12 upscaler/FG middleware foundation and Wiki game compatibility knowledge base.
+- **[janblade — OptiScaler-F5-DLSSNR-Multipass](https://github.com/janblade/OptiScaler-F5-DLSSNR-Multipass)** (GPL-3.0): Upstream OptiScaler DLSS NR Multipass fork reference.
+- **[FakeMichau & OptiScaler Team — fakenvapi](https://github.com/optiscaler/fakenvapi)** (MIT): Optional NVAPI / Reflex emulation companion for non-NVIDIA GPUs (Intel Arc / AMD).
+- **[Overclockers — OptiScaler-Releases (`amd_spoofing_enhance_0.0.1` / `AmdSpoofing.asi`)](https://github.com/Overclockers/OptiScaler-Releases/releases/tag/amd_spoofing_enhance_0.0.1)**: Enhanced Registry / User32 / SetupDi / D3DKMT GPU spoofing ASI plugin base (adapted locally for Intel `0x8086` source vendor).
+- **[Nukem9 — dlssg-to-fsr3](https://github.com/Nukem9/dlssg-to-fsr3)** (GPL-3.0): Community DLSS-G frame generation replacement ecosystem reference.
+
+### Unified DX12 Presenter, Capture, ReShade & UI Stack
+- **[MK-JH (`tegraultra`) — OptiCaptureHost](https://github.com/tegraultra/OptiCaptureHost)** (GPL-3.0): External host and cross-process frame consumer foundation.
+- **[Blinue — Magpie](https://github.com/Blinue/Magpie)** & **[SAOG0721 — Magpie Experimental](https://github.com/SAOG0721/Magpie)** (GPL-3.0): Window capture pacing, duplicate-frame detection, and guidance pipeline design references.
+- **[Patrick Mours (`crosire`) — ReShade](https://github.com/crosire/reshade)** (BSD-3-Clause) & **[crosire/reshade-shaders](https://github.com/crosire/reshade-shaders)**: Cross-API (DX9/10/11/12/Vulkan) Add-on SDK API and common shader ecosystem.
+- **[Omar Cornut (`ocornut`) — Dear ImGui](https://github.com/ocornut/imgui)** (MIT): In-game real-time control panel and telemetry HUD inside the unified native DX12 Presenter.
+- **[Tsuda Kageyu — MinHook](https://github.com/TsudaKageyu/minhook)** (including HDE32/64 by **Vyacheslav Patkov**, BSD-2-Clause): Lightweight x64/x86 API hooking library.
+- **[vortigern11 — vort_Shaders (`vort_Motion.fx`)](https://github.com/vortigern11/vort_Shaders)**: ReShade optical flow motion-vector shader, paired with AMD Optical Flow for live dual optical-flow switching.
+- **[4lex4nder — ReshadeEffectShaderToggler (REST)](https://github.com/4lex4nder/ReshadeEffectShaderToggler)** & **[Frans Bouma (`FransBouma`) — ShaderToggler](https://github.com/FransBouma/ShaderToggler)**: Optional HUD/UI masking add-on ecosystem.
+- **[GitHub Primer — Octicons](https://primer.style/foundations/icons)** (MIT): Launcher UI icon mark.
 
 ### RE Engine Native Integration Ecosystem
-- **[praydog — REFramework (`pd-upscaler`)](https://github.com/praydog/REFramework)** & **[TheRazerMD — REFramework pd-upscaler builds](https://github.com/TheRazerMD/REFramework)** (MIT) — native color, depth, motion vector, and jitter feed foundation for RE2 / RE3 / RE4 / RE7 / RE8 / DMC5.
-- **[PureDark — UpscalerBasePlugin (`PDPerfPlugin.dll`)](https://www.nexusmods.com/site/mods/502)** — RE Engine TemporalUpscaler compatibility plugin ecosystem.
+- **[praydog — REFramework](https://github.com/praydog/REFramework)** & **[TheRazerMD — REFramework (`pd-upscaler`)](https://github.com/TheRazerMD/REFramework)** (MIT): Native color, depth, motion-vector, and jitter feed for RE2 / RE3 / RE4 / RE7 / RE8 / DMC5.
+- **[PureDark — UpscalerBasePlugin (`PDPerfPlugin.dll`)](https://www.nexusmods.com/site/mods/502)**: TemporalUpscaler bridge compatibility ecosystem for Capcom RE Engine titles.
 
-### Graphics APIs, SR/FG SDKs & Media Toolchain
-- **[Intel — XeSS / XeFG / XeLL SDK](https://github.com/intel/xess)** & **oneAPI Level Zero / Intel Graphics Compiler (IGC)** — XeSS 2 upscaling, XeFG 2×/3×/4× frame generation, XeLL low latency, Intel VSR, and Level Zero ESIMD AOT runtime.
-- **[AMD GPUOpen — FidelityFX SDK v2.3.0](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK)** (MIT) — AMD FidelityFX Optical Flow guidance and FSR 4 upscaling API ecosystem (plus community FSR4 Intel XMX contributors).
-- **[doitsujin — DXVK](https://github.com/doitsujin/dxvk)** (Zlib) — DirectX 9 to Vulkan translation feeding the unified DX12 pipeline.
-- **[Khronos Group — Vulkan Loader & Headers](https://github.com/KhronosGroup/Vulkan-Loader)** (Apache-2.0) — process-local Vulkan layer support.
-- **[OBS Project — OBS Studio](https://github.com/obsproject/obs-studio)** (GPL-2.0) — portable external capture bridge channel.
-- **[clsid2 — MPC-HC](https://github.com/clsid2/mpc-hc)** (GPL-3.0) — built-in enhanced video player base.
+### Low-Level Graphics, Upscaling / FG SDKs, Translation & Media Tools
+- **[Intel — XeSS / XeFG / XeLL SDK](https://github.com/intel/xess)** (Intel Simplified Software License) & **[oneAPI Level Zero](https://github.com/oneapi-src/level-zero)** / **Intel oneAPI DPC++ ESIMD / IGC**: XeSS 2 SR, XeFG 2×/3×/4× FG, XeLL low-latency, Intel VSR, and Level Zero ESIMD AOT runtime stack.
+- **[AMD GPUOpen — FidelityFX SDK v2.3.0](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK)** (MIT): AMD FidelityFX Optical Flow guidance and FSR 1/3/4 SDK headers & interfaces.
+- **[NVIDIA — DLSS](https://github.com/NVIDIA/DLSS)** & **[NVIDIAGameWorks — Streamline](https://github.com/NVIDIAGameWorks/Streamline)** (NVIDIA RTX SDK License / MIT): DLSS & Streamline interface contracts and model container specifications (no NVIDIA binaries or model weights are redistributed in the clean release).
+- **[doitsujin (Philip Rebohle) — DXVK](https://github.com/doitsujin/dxvk)** (Zlib): DirectX 9 to Vulkan translation for the unified DX12 pipeline.
+- **[Khronos Group — Vulkan-Loader](https://github.com/KhronosGroup/Vulkan-Loader)** & **[Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers)** (Apache-2.0): Process-local Vulkan layer loading and headers.
+- **[OBS Project — OBS Studio](https://github.com/obsproject/obs-studio)** (GPL-2.0) & **[gggz114514-oss — XeSS-Realtime-Toolbox](https://github.com/gggz114514-oss/XeSS-Realtime-Toolbox)**: Dedicated portable OBS capture bridge (`xess-obs-bridge.dll`).
+- **[clsid2 — MPC-HC](https://github.com/clsid2/mpc-hc)** (GPL-3.0): Built-in enhanced video player base.
 
-See [LICENSES.md](LICENSES.md), [source/intel-nr-suite/THIRD-PARTY-NOTICES.txt](source/intel-nr-suite/THIRD-PARTY-NOTICES.txt), and [Attribution](docs/optimization/AMD-ATTRIBUTION.md). Community project with no vendor affiliation or endorsement; the clean release package redistributes zero third-party binaries, external shaders, or model weights.
+See [LICENSES.md](LICENSES.md), [source/intel-nr-suite/THIRD-PARTY-NOTICES.txt](source/intel-nr-suite/THIRD-PARTY-NOTICES.txt), and [AMD Attribution](docs/optimization/AMD-ATTRIBUTION.md) for full license boundaries. Community projects are independent and not affiliated with or endorsed by hardware vendors; clean releases do not redistribute third-party binaries, external shaders, or model weights.
 
 ---
-
 ## Earlier Releases & Historical Screenshots (v0.7.x / v0.4.0)
 
 - Release history: [v0.7.3 preview](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.7.3) · [v0.7.2 release](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/archive-v0.7.2-controls) · [v0.4.0 release](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.4.0-dx12) · [Iteration archive](docs/ITERATION-ARCHIVE.md) · [Source snapshots](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/tree/archive/iterations-20261107)
