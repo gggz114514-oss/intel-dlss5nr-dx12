@@ -27,6 +27,10 @@
       "url": null, "source_note": "Import a separately obtained Intel-adapted AmdSpoofing.asi locally.", "cache": "deps/amd-spoofing-asi/x64", "routes": ["optiscaler", "re-engine"], "optional": true, "kind": "files", "files": [{"name": "AmdSpoofing.asi", "bits": "64"}]
     },
     {
+      "id": "fakenvapi", "label": "FakeNVAPI (NVAPI / Reflex emulation for OptiScaler)", "purpose": "Optional fakenvapi.dll (with optional sibling fakenvapi.ini) for Route 1 native DX12 games requiring NVAPI/Reflex spoofing on Intel Arc (e.g. Where Winds Meet / yysls / wwm). No third-party binary is redistributed in the clean package.",
+      "url": "https://github.com/optiscaler/fakenvapi/releases", "cache": "deps/fakenvapi/x64", "routes": ["optiscaler", "re-engine"], "optional": true, "kind": "files", "files": [{"name": "fakenvapi.dll", "bits": "64"}]
+    },
+    {
       "id": "fsr4-xmx", "label": "FSR 4 Intel XMX build (reserved import)", "purpose": "Optional FSR4 only. Import an independently obtained compatible Intel-XMX amd_fidelityfx_upscaler_dx12.dll (with optional sibling fsr-original.dll). Presence/PE validation does not prove an Intel-XMX implementation; compatibility still requires runtime verification.",
       "url": null, "source_note": "Reserved official/release URL: unpublished or not verified as an Intel-XMX binary. No download URL has been invented. The AMD SDK page below is a reference, not an Intel-XMX download claim.", "supplementary_url": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK", "cache": "deps/fsr/x64", "routes": ["optiscaler", "reshade", "vulkan", "dx9", "re-engine-presenter", "re-engine-reshade", "capture", "re-engine", "reshade-legacy", "vulkan-legacy", "dx9-legacy", "capture-legacy"], "optional": true, "kind": "files", "files": [{"name": "amd_fidelityfx_upscaler_dx12.dll", "bits": "64"}]
     },

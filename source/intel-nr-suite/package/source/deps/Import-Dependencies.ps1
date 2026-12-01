@@ -256,6 +256,17 @@ function Resolve-Dependency([string]$id, [int]$arch = 64) {
                         }
                     }
                 }
+                if ($id -eq 'fakenvapi' -and $leaf -ieq 'fakenvapi.dll') {
+                    $nvDir = $found[0].DirectoryName
+                    $iniCand = Join-Path $nvDir 'fakenvapi.ini'
+                    if (-not (Test-Path -LiteralPath $iniCand -PathType Leaf) -and $isArchive) {
+                        $iniHit = @(Get-ChildItem -LiteralPath $root -Recurse -File -Filter 'fakenvapi.ini')
+                        if ($iniHit.Count -eq 1) { $iniCand = $iniHit[0].FullName }
+                    }
+                    if (Test-Path -LiteralPath $iniCand -PathType Leaf) {
+                        Copy-ImportFile $iniCand $prepared 'fakenvapi.ini'
+                    }
+                }
             }
         }
         if ($entry.kind -eq 'shaders') {

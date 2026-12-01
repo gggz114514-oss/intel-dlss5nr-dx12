@@ -112,23 +112,23 @@
       "exe": "yysls.exe",
       "route": "optiscaler",
       "proxy": "dxgi.dll",
-      "dxgi_spoofing": "false",
+      "dxgi_spoofing": "true",
       "fg_input": "dlssg",
       "asi_registry": true,
       "asi_user32": true,
       "asi_target_vendor": "0x8086",
-      "note": "燕云十六声国服：推荐 ASI 增强伪装 (AmdSpoofing.asi + Registry/User32 + Dxgi=false)"
+      "note": "燕云十六声国服：需同时启用 Dxgi=true + AmdSpoofing.asi (Registry/User32) + 可选 fakenvapi.dll 解锁游戏内 DLSS/DLSS-G"
     },
     {
       "exe": "wwm.exe",
       "route": "optiscaler",
       "proxy": "dxgi.dll",
-      "dxgi_spoofing": "false",
+      "dxgi_spoofing": "true",
       "fg_input": "dlssg",
       "asi_registry": true,
       "asi_user32": true,
       "asi_target_vendor": "0x8086",
-      "note": "燕云十六声国际服：推荐 ASI 增强伪装 (AmdSpoofing.asi + Registry/User32 + Dxgi=false)"
+      "note": "燕云十六声国际服：需同时启用 Dxgi=true + AmdSpoofing.asi (Registry/User32) + 可选 fakenvapi.dll 解锁游戏内 DLSS/DLSS-G"
     },
     {
       "exe": "witcher3.exe",

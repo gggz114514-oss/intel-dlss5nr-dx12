@@ -475,13 +475,17 @@ exit $LASTEXITCODE
     $null = Run-Install $pkg $healTarget 'remove'
     Check ((File-Snapshot $healTarget) -ceq $beforeHeal) 'auto-healed XeSS remove restores target byte-exactly'
 
-    # Enhanced ASI spoofing default on yysls.exe + hot-switch apply-spoofing tiers.
+    # Enhanced ASI spoofing + optional fakenvapi default on yysls.exe + hot-switch apply-spoofing tiers.
     $asiFixDir = Join-Path $fixtures 'asi-fix'
     New-Item -ItemType Directory -Force -Path $asiFixDir | Out-Null
     $asiFix = Join-Path $asiFixDir 'AmdSpoofing.asi'
     New-Pe $asiFix 64
+    $nvFixDir = Join-Path $fixtures 'fakenvapi-fix'
+    New-Item -ItemType Directory -Force -Path $nvFixDir | Out-Null
+    $nvFix = Join-Path $nvFixDir 'fakenvapi.dll'
+    New-Pe $nvFix 64
     $asiImpJson = Join-Path $run 'asi-imports.json'
-    @{ 'amd-spoofing-asi' = $asiFix } | ConvertTo-Json | Set-Content -LiteralPath $asiImpJson -Encoding UTF8
+    @{ 'amd-spoofing-asi' = $asiFix; 'fakenvapi' = $nvFix } | ConvertTo-Json | Set-Content -LiteralPath $asiImpJson -Encoding UTF8
     $yyTarget = Join-Path $run 'yysls-target'
     New-Item -ItemType Directory -Force -Path $yyTarget | Out-Null
     $yyExe = Join-Path $yyTarget 'yysls.exe'
@@ -491,9 +495,11 @@ exit $LASTEXITCODE
     $yyIni = Get-Content -Raw -LiteralPath (Join-Path $yyTarget 'OptiScaler.ini')
     $yyState = Get-Content -Raw -LiteralPath (Join-Path $yyTarget 'intel-nr-install.json') | ConvertFrom-Json
     Check ((Test-Path -LiteralPath (Join-Path $yyTarget 'plugins\AmdSpoofing.asi') -PathType Leaf) -and
-        ($yyIni -match '(?m)^Dxgi=false\r?$') -and ($yyIni -match '(?m)^Registry=true\r?$') -and ($yyIni -match '(?m)^User32=true\r?$') -and
+        (Test-Path -LiteralPath (Join-Path $yyTarget 'fakenvapi.dll') -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-Path $yyTarget 'fakenvapi.ini') -PathType Leaf) -and
+        ($yyIni -match '(?m)^Dxgi=true\r?$') -and ($yyIni -match '(?m)^Registry=true\r?$') -and ($yyIni -match '(?m)^User32=true\r?$') -and
         ($yyIni -match '(?m)^TargetVendorId=0x8086\r?$') -and ($yyIni -match '(?m)^LoadAsiPlugins=true\r?$') -and
-        ($yyState.spoofing_mode -eq 'enhanced-asi') -and $yyState.amd_spoofing_asi) 'yysls.exe auto-enables Enhanced ASI spoofing with plugins/AmdSpoofing.asi when cached'
+        ($yyState.spoofing_mode -eq 'enhanced-asi') -and $yyState.amd_spoofing_asi) 'yysls.exe auto-enables Enhanced ASI spoofing (Dxgi=true + AmdSpoofing.asi + fakenvapi) when cached'
     $null = Run-Install $pkg $yyExe 'apply-spoofing' @('-SpoofingMode', 'sl-only')
     $yyIniSl = Get-Content -Raw -LiteralPath (Join-Path $yyTarget 'OptiScaler.ini')
     Check (($yyIniSl -match '(?m)^Dxgi=false\r?$') -and ($yyIniSl -match '(?m)^StreamlineSpoofing=true\r?$') -and

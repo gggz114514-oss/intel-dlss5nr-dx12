@@ -1051,6 +1051,7 @@ function Refresh-HeaderGpuAndCache {
     elseif ($nr.Full) { $parts.Add('Full') }
     else { $parts.Add('缺权重') }
     if (Test-LocalDepReady 'amd-spoofing-asi' 64) { $parts.Add('ASI') }
+    if (Test-LocalDepReady 'fakenvapi' 64) { $parts.Add('NVAPI') }
     if (Test-LocalDepReady 're-upscaler-base' 64) { $parts.Add('RE桥') }
     if (Test-LocalDepReady 'reshade' 64) { $parts.Add('RS64') }
     $controls['TxtCacheSummary'].Text = ($parts -join ' · ')
@@ -1333,6 +1334,10 @@ function Invoke-BundleImport([string]$SourcePath, [switch]$Quiet) {
         # Enhanced ASI (AmdSpoofing.asi)
         $asiFile = & $findWithSiblings 'AmdSpoofing.asi' @() 64
         if ($asiFile) { $tasks.Add([pscustomobject]@{ id = 'amd-spoofing-asi'; arch = 64; file = $asiFile }) }
+
+        # FakeNVAPI (fakenvapi.dll)
+        $fakeNvapiFile = & $findWithSiblings 'fakenvapi.dll' @() 64
+        if ($fakeNvapiFile) { $tasks.Add([pscustomobject]@{ id = 'fakenvapi'; arch = 64; file = $fakeNvapiFile }) }
 
         $pdPerf = & $findWithSiblings 'PDPerfPlugin.dll' @() 64
         if ($pdPerf) { $tasks.Add([pscustomobject]@{ id = 're-upscaler-base'; arch = 64; file = $pdPerf }) }

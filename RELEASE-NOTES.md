@@ -1,5 +1,22 @@
 # Intel NR 版本说明
 
+## [v0.9.1-suite](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.1-suite)
+
+- **全 4 份 `nrvk_bridge.dll` 统一改为静态运行库（`/MT`），根治旧版 `msvcp140.dll` ABI 秒崩**（`Intel-NR-Suite.zip`，`47` 个文件 / `46` 项清单，`6,074,571` 字节；零第三方二进制、零外部着色器、零模型权重）：
+  - 将 BMG Full / Small 与 B390 Full / Small 全部 4 个 `nrvk_bridge.dll` 切换为 `/MT` 静态链接编译，彻底移除 `MSVCP140.dll`、`VCRUNTIME140.dll`、`VCRUNTIME140_1.dll` 动态依赖（仅保留 `d3d12.dll`、`bcrypt.dll`、`KERNEL32.dll`）；
+  - 根治 MSVC 14.40+ `constexpr std::mutex` 在自带旧版 `msvcp140.dll`（`< 14.40`，如《燕云十六声》自带 `14.29.30135.0` 且启动器自动还原）或未更新系统 VC++ 运行库环境下的 `0xC0000005` 秒崩，无需改动任何游戏原文件；GPU kernel（`bmg.zebin` / `ptl.zebin` / `kernels.spv`）零改动；
+  - **《燕云十六声》（`yysls.exe` DX12，Arc B580）实机验证**：Full 网络 NR（`1280×720 → net 1280×720 → out 1280×720`）连续运行 **13,986 帧**，`bypass=0`、`status=0`、`ring=0`、`timeout=0`、覆盖率 **100%**（`245/245`）。B390 `/MT` 已通过导出表与零 CRT 依赖静态核对（本地无 B390 实机）。
+- **修复《燕云十六声》（`yysls.exe` / `wwm.exe`）开箱即用 DLSS 伪装**：
+  - `config/game-compat.json` 将 `yysls.exe` / `wwm.exe` 设为 `"dxgi_spoofing": "true"`，搭配 `AmdSpoofing.asi`（`Registry=true`、`User32=true`）一键解锁游戏内 DLSS / DLSS-G；`Cyberpunk2077.exe`（`dxgi_spoofing: "false"`）及其他游戏规则保持不变。
+- **新增可选 `fakenvapi` 本地依赖支持**：
+  - `deps/deps-sources.json`、`Import-Dependencies.ps1`、`Install-Routes.ps1` 与 `Intel-NR-Manager.ps1` 支持本地导入并自动部署可选 `fakenvapi.dll` + `fakenvapi.ini`（卸载时按清单字节级还原；干净发布包仍零第三方二进制）。
+- SHA256 校验：
+  - `Intel-NR-Suite.zip`: `2c8708979462dd693962105456566915ef245f4237f24f264d2f8159a5a9dbe6`
+  - `runtime/nrvk_bridge.dll` (BMG Full `/MT`): `25c4a44247c06231a3f471eb820efceceea7829698443e240b7102681fd10818`
+  - `nr-intel/small/nrvk_bridge.dll` (BMG Small `/MT`): `5fb3f6e07653109eb2b96ede62afd7af21f9fca1a0f6a4de6efe37303087edc9`
+  - `nr-intel/b390/full/nrvk_bridge.dll` (B390 Full `/MT`): `a11400444df50a79e992654128088a102e2850c503691bf367833514fd428196`
+  - `nr-intel/b390/small/nrvk_bridge.dll` (B390 Small `/MT`): `d4770dcb63dd6822c106c362f1b2902424ece58de4a08132efd70e0802e7fdd3`
+
 ## [v0.9.0-suite](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.0-suite)
 
 - **统一原生 DX12 Presenter 管线（`intel_nr_presenter.exe`）**（`Intel-NR-Suite.zip`，`47` 个文件 / `46` 项清单，`5,570,115` 字节；零第三方二进制、零外部着色器、零模型权重）：

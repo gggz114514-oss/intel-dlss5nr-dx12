@@ -182,7 +182,7 @@ if ($vcKey -and $vcKey.Installed -eq 1 -and $vcKey.Version) {
     try { $vcOk = ([version]$vcKey.Version.TrimStart('v') -ge [version]'14.44.35207') } catch {}
 }
 if (-not $vcOk) {
-    Say 'WARNING: Microsoft Visual C++ x64 Runtime >= 14.44.35207 not detected. Install the latest vc_redist.x64.exe if nrvk_bridge.dll fails to load.'
+    Say 'INFO: Microsoft Visual C++ x64 Runtime >= 14.44.35207 not detected. nrvk_bridge.dll uses static CRT (/MT), though some third-party upscaler DLLs (OptiScaler/FSR/XeSS) may still require an updated vc_redist.x64.exe.'
 }
 
 . (Join-Path $here 'Game-Scanner.ps1')
@@ -236,6 +236,14 @@ $effectiveSpoofing = if ($Route -eq 'optiscaler') {
 } elseif ($Route -eq 're-engine') {
     if ($SpoofingMode -eq 'auto') { 'off' } else { $SpoofingMode }
 } else { 'none' }
+$fakeNvapi = $null
+if ($isDirectOptiRoute -and $effectiveSpoofing -ne 'off' -and ($Skip -notcontains 'fakenvapi')) {
+    $nvEntry = Get-Dependency 'fakenvapi'
+    $nvCache = Join-Path $here 'deps\fakenvapi\x64'
+    if ($imports.ContainsKey('fakenvapi') -or (Test-DependencyCache $nvEntry $nvCache 64)) {
+        $fakeNvapi = Resolve-Dependency 'fakenvapi'
+    }
+}
 $reProfile = ''
 $reFramework = $reUpscalerBase = $null
 if ($Route -eq 're-engine' -or $isRePresenter) {
@@ -473,6 +481,17 @@ function Put-ProcessingRuntime([string]$relative, [string]$proxyName = 'dxgi.dll
             } else {
                 Say 'WARNING: enhanced-asi spoofing selected, but AmdSpoofing.asi is not cached; continuing with INI settings only.'
             }
+        }
+        if ($fakeNvapi -and (Test-Path -LiteralPath (Join-Path $fakeNvapi 'fakenvapi.dll') -PathType Leaf)) {
+            Put-File (Join-Path $fakeNvapi 'fakenvapi.dll') (Join-Path $relative 'fakenvapi.dll')
+            $nvIniSrc = Join-Path $fakeNvapi 'fakenvapi.ini'
+            if (Test-Path -LiteralPath $nvIniSrc -PathType Leaf) {
+                Put-File $nvIniSrc (Join-Path $relative 'fakenvapi.ini')
+            } else {
+                Put-Generated "[fakenvapi]`r`nenable_logs=0`r`nenable_trace_logs=0`r`nforce_latencyflex=0`r`nlatencyflex_mode=0`r`nforce_reflex=0`r`n" (Join-Path $relative 'fakenvapi.ini')
+            }
+            Record-Logs @((Join-Path $relative 'fakenvapi.log'))
+            Say 'Deployed fakenvapi.dll + fakenvapi.ini (NVAPI/Reflex spoofing).'
         }
     } else {
         $ini = $ini.Replace('FG_INPUT', 'upscaler')

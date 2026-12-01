@@ -11,6 +11,8 @@ param(
     [string]$License = '',
     [string]$ThirdPartyNotices = '',
     [string]$B390Extract = '',
+    [string]$BridgeFullDll = '',
+    [string]$BridgeSmallDll = '',
     [string]$OutputName = 'Intel-NR-Suite'
 )
 $ErrorActionPreference = 'Stop'
@@ -37,7 +39,7 @@ Allow $Addon32 'reshade\intel_nr_overlay.addon32'
 if ($License) { Allow $License 'LICENSE' }
 if ($ThirdPartyNotices) { Allow $ThirdPartyNotices 'THIRD-PARTY-NOTICES.txt' }
 Allow (Join-Path $baseline 'tools\intel_nr_extract.exe') 'tools\intel_nr_extract.exe'
-Allow (Join-Path $baseline 'payload\nrvk_bridge.dll') 'runtime\nrvk_bridge.dll'
+Allow $(if ($BridgeFullDll) { $BridgeFullDll } else { Join-Path $baseline 'payload\nrvk_bridge.dll' }) 'runtime\nrvk_bridge.dll'
 Allow (Join-Path $baseline 'payload\nr_hdr_proxy.hlsl') 'runtime\nr_hdr_proxy.hlsl'
 foreach ($p in @('full', 'small')) {
     foreach ($name in @('port_network_manifest.json', 'port_network_runtime.txt', 'engine_matrices.tsv', 'engine_pools.tsv')) {
@@ -45,7 +47,7 @@ foreach ($p in @('full', 'small')) {
     }
     Allow (Join-Path $baseline "payload\nr-intel\$p\bmg.zebin") "nr-intel\$p\bmg.zebin"
 }
-Allow (Join-Path $baseline 'payload\nr-intel\small\nrvk_bridge.dll') 'nr-intel\small\nrvk_bridge.dll'
+Allow $(if ($BridgeSmallDll) { $BridgeSmallDll } else { Join-Path $baseline 'payload\nr-intel\small\nrvk_bridge.dll' }) 'nr-intel\small\nrvk_bridge.dll'
 if ($B390Extract) {
     $b390 = (Resolve-Path -LiteralPath $B390Extract).Path
     foreach ($p in @('full', 'small')) {
