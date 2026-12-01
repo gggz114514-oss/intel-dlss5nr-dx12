@@ -2,7 +2,7 @@
 
 ![Intel NR Suite 中文封面](docs/images/cover-bilibili-zh-16x9.jpg)
 
-[English](README.md) · [下载 v0.9.2-suite 洁净发布包](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.2-suite) · [版本说明](RELEASE-NOTES.md) · [完整优化历程 (Vulkan → ESIMD)](docs/optimization/FULL-HISTORY.md) · [套件源码说明](source/intel-nr-suite/README.md)
+[English](README.md) · [下载 v0.9.2-suite 洁净发布包](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.2-suite) · [版本说明](RELEASE-NOTES.md) · [完整优化历程 (Vulkan → ESIMD)](docs/optimization/FULL-HISTORY.md) · [套件源码说明](source/intel-nr-suite/README.md) · [全版本源码演化归档](source/evolution/README.md)
 
 **[v0.9.2-suite 预发行版](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.2-suite)** 在冻结的 **v0.8.1 Arc BMG Level Zero ESIMD 基线**、**Arc B390 (`PCI\VEN_8086&DEV_B080`) 隔离专属后端** 与 **原生 DX12 OptiScaler 路线**之上，将所有非原生超分游戏（RE 引擎、DX10/11/12 ReShade、Vulkan、DX9）、外部捕获通道及内置视频播放器（MPC-HC）全面统一至自建原生 DX12 Presenter（`intel_nr_presenter.exe`）管线，并新增双光流实时热切与启动器「控制」保底面板（`Intel-NR-Suite.zip`，`47` 个文件 / `46` 项清单，`6,074,990` 字节；自建 DX12 窗口默认 `WDA_NONE` 解除防录屏并支持面板热切、全 4 份 `/MT` 静态 `nrvk_bridge.dll`、修复《燕云十六声》`Dxgi=true` 与可选 `fakenvapi`）：
 

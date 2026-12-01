@@ -1,0 +1,210 @@
+#pragma once
+
+#include "small_core.hpp"
+#include "small_transition.hpp"
+#include "endpoint_fused.hpp"
+
+namespace small {
+
+enum class Source { Image, Up, Tail, Front };
+enum class Output { Image, Down, Front };
+
+struct Transition {
+    unsigned coarse_pitch;
+    int width,height;
+};
+
+template<int C,Source From,Output To> class ResidentBody;
+
+template<int C,Source From=Source::Image,Output To=Output::Image>
+void body(StageQueue& q,const Bindings& b,const PixelIO* io=nullptr,int wy_base=0,int in_ty_base=0,int out_ty_base=0,
+          unsigned wy_count=0) {
+    const auto& pc=b.pc;
+    const unsigned gx=b.grid[0],gy=wy_count ? wy_count : b.grid[1];
+    const half* input=b.slot[2];
+    half* out=b.slot[3];
+    const auto* raw=b.slot[0];
+    const auto* aux=reinterpret_cast<const float*>(b.slot[1]);
+    const auto* ff_skip=raw+(C==32 ? pc[8]+8 : pc[17]);
+    const auto* attn_skip=raw+pc[C==32 ? 9 : 18];
+    const auto* scale=aux+pc[C==32 ? 10 : 20];
+    const auto* bias=aux+pc[C==32 ? 11 : 19];
+    const auto* expand=b.w[1];
+    // C32 has no Middle matrix. Its FFN shares a call signature with C64,
+    // and the SYCL integration header retains this pointer in the capture ABI.
+    const auto* middle=C==64 ? b.w[2] : expand;
+    const auto* contract=b.w[3];
+    const auto* qkv=b.w[4];
+    const auto* project_w=b.w[5];
+    const auto* transition_w=b.w[6];
+    const auto* endpoint_w=b.w[0];
+    const WindowGrid geom{pc[0],pc[C==32 ? 14 : 1],pc[C==32 ? 1 : 2],pc[C==32 ? 15 : 3]};
+    const half *skip=nullptr,*skip_gain=nullptr;
+    half* transition_out=nullptr;
+    Transition trans{};
+    if constexpr (From==Source::Up) {
+        input=b.slot[5]+pc[16];
+        skip=b.slot[6]+pc[18];
+        skip_gain=b.slot[2]+pc[22];
+        trans.coarse_pitch=pc[19];
+    } else if constexpr (From==Source::Tail) {
+        skip=b.slot[5];
+        // The frozen tail stores the 32 skip and 32 coarse gains consecutively.
+        skip_gain=raw+pc[16];
+        trans.coarse_pitch=pc[28]/4;
+    }
+    if constexpr (To==Output::Down) {
+        transition_out=C==32 ? b.slot[6] : b.slot[9]+pc[26];
+        trans.width=pc[C==32 ? 17 : 21];
+        trans.height=pc[C==32 ? 18 : 22];
+    } else if constexpr (To==Output::Front) {
+        transition_out=b.slot[5];
+        trans.width=pc[0]/2;
+    }
+
+    constexpr unsigned threads=C==32 ? 4 : 8;
+    q.parallel_for<ResidentBody<C,From,To>>(
+      sycl::nd_range<3>{{gy,gx,threads},{1,1,threads}},small_grf,
+      [=](sycl::nd_item<3> item) SYCL_ESIMD_KERNEL {
+        es::slm_init<(C==32 ? plane : 2*plane)*sizeof(half)>();
+        const unsigned wx=item.get_group(1),wy=item.get_group(0)+unsigned(wy_base),id=item.get_local_linear_id();
+        const unsigned part=id%(C/32),token=C==32 ? id*16 : id/2*16;
+        const Window win{2*int(wx)+geom.shift_x,2*int(wy)+geom.shift_y};
+        const Window corner=win.corner(token);
+        const int tile=corner.tile(geom);
+
+        if constexpr (C==32) {
+            if constexpr (From==Source::Tail)
+                if(endpoint_tensor::empty_tail_window(win.x,win.y,io->w,io->h)) return;
+            HalfPair y[2];
+            {
+                HalfPair x[2];
+                if constexpr (From==Source::Front){
+                    endpoint_tensor::front_input(io,corner.x,corner.y,endpoint_w,x);
+                }else if constexpr (From==Source::Up){
+                    const unsigned row=id/2*8,col=id%2*16;
+                    const half* coarse=input+(wy*trans.coarse_pitch+wx)*16*64;
+                    store_kv(0,row,col,up_project32(coarse,transition_w,row,col));
+                    es::barrier();
+                    #pragma unroll
+                    for(unsigned i=0;i<2;++i){
+                        const unsigned t=token+8*i;
+                        x[i]={up_blend(coarse_pair(t,0),input_block<32>(skip,tile,t,0),es::block_load<half,16>(skip_gain,raw_gain_hint)),
+                              up_blend(coarse_pair(t,16),input_block<32>(skip,tile,t,16),es::block_load<half,16>(skip_gain+16,raw_gain_hint))};
+                        if(tile<0) x[i]={H128(0),H128(0)};
+                    }
+                    es::barrier();
+                }else{
+                    #pragma unroll
+                    for(unsigned i=0;i<2;++i){
+                        const unsigned t=token+8*i;
+                        if constexpr (From==Source::Tail) x[i]=gather_tail(input,skip,skip_gain,trans.coarse_pitch,corner,tile,t);
+                        else {
+                            const int in_tile=tile<0 ? -1 : tile-in_ty_base*geom.tiles_x;
+                            x[i]={input_block<32>(input,in_tile,t,0),input_block<32>(input,in_tile,t,16)};
+                        }
+                    }
+                }
+                ffn32(x,expand,contract,ff_skip,y);
+            }
+            HalfPair value[2];
+            {
+                HalfPair query[2],ctx[2];
+                qkv32(y,qkv,half(scale[0]),token,query);
+                es::barrier();
+                attend16(token,query,bias,0,panel,ctx);
+                project32(y,ctx,project_w,attn_skip,value);
+            }
+            if constexpr (From==Source::Tail){
+                if(endpoint_tensor::live_tail_tile(corner.x,corner.y,io->w,io->h))
+                    endpoint_tensor::tail_output(io,corner.x,corner.y,endpoint_w,value);
+            }else if(tile>=0){
+                const unsigned out_tile=unsigned(tile-out_ty_base*geom.tiles_x);
+                #pragma unroll
+                for(unsigned i=0;i<2;++i){
+                    store_c<32>(out,out_tile*16+8*i,0,value[i].left);
+                    store_c<32>(out,out_tile*16+8*i,16,value[i].right);
+                    if constexpr (To==Output::Front) front_pool(transition_out,trans.width,corner,token+8*i,value[i]);
+                }
+            }
+            if constexpr (To==Output::Down){
+                es::barrier();
+                #pragma unroll
+                for(unsigned i=0;i<2;++i){
+                    const unsigned m=(id/2*2+i)*4+id%2*2;
+                    es::slm_block_store<half,32>(2*kv_tile(0,m,0),pool_pair(value[i].left));
+                    es::slm_block_store<half,32>(2*kv_tile(0,m,16),pool_pair(value[i].right));
+                }
+                es::barrier();
+                const unsigned n=id*16;
+                const auto w0=load_weight_fp16<64>(transition_w,n,0),w1=load_weight_fp16<64>(transition_w,n,16);
+                #pragma unroll
+                for(unsigned m=0;m<16;m+=8){
+                    const int x0=2*win.x,y0=2*win.y+int(m/4);
+                    if(x0>=0 && x0+3<trans.width && y0>=0 && y0+1<trans.height){
+                        auto acc=dot(dot(F128(0),load_kv(0,m,0),w0),load_kv(0,m,16),w1);
+                        store_c<64>(transition_out,pixel(x0,y0,trans.width/4),n,H128(acc));
+                    }
+                }
+            }
+        }else{
+            HalfPair y[2],query[2],ctx[2],value[2];
+            feed_forward64(input,tile,expand,middle,contract,ff_skip,token,part,y);
+            #pragma unroll
+            for(unsigned i=0;i<2;++i) store_pair(plane+part*panel,token+8*i,y[i]);
+            es::barrier();
+            const unsigned kv=part*panel;
+            publish_qkv64(qkv,half(scale[part]),token,part,query,y);
+            es::barrier();
+            attend16(token,query,bias+part*4096,kv,plane+kv,ctx);
+            es::barrier(); // K readers finish before context overwrites plane zero.
+            #pragma unroll
+            for(unsigned i=0;i<2;++i) store_pair(part*panel,token+8*i,ctx[i]);
+            es::barrier();
+            project64(y,project_w,attn_skip,token,part,value);
+            if(tile>=0){
+                #pragma unroll
+                for(unsigned i=0;i<2;++i){
+                    const unsigned row=unsigned(tile)*16+i*8;
+                    store_c<64>(out,row,part*32,value[i].left);
+                    store_c<64>(out,row,part*32+16,value[i].right);
+                }
+            }
+            if constexpr(To==Output::Down)
+                downsample64(transition_out,transition_w,win,trans.width,trans.height,id,token,part,value);
+        }
+    },To==Output::Front || From==Source::Tail);
+}
+
+inline void front(StageQueue& q,const Bindings& b,const PixelIO* io) {
+    body<32,Source::Front,Output::Front>(q,b,io);
+}
+
+inline void tail(StageQueue& q,const Bindings& b,const PixelIO* io) {
+    body<32,Source::Tail>(q,b,io);
+}
+
+} // namespace small
+
+inline bool record_small(StageQueue& q,unsigned ordinal,const Bindings& b,
+                         int wy_base=0,int in_ty_base=0,int out_ty_base=0,unsigned wy_count=0) {
+    const auto& pc=b.pc;
+    if (ordinal==183) {
+        const small::WindowGrid geom{pc[0],pc[1],pc[2],pc[3]};
+        small::upsample64(q,geom,b.grid[0],b.grid[1],unsigned(pc[26])/4,b.slot[11]+pc[16],
+            b.w[6],b.slot[9]+pc[18],b.slot[8]+pc[22],b.slot[10]);
+    } else if (ordinal==188) {
+        small::body<32,small::Source::Up>(q,b,nullptr,wy_base,in_ty_base,out_ty_base,wy_count);
+    } else if (ordinal==4) {
+        small::body<32,small::Source::Image,small::Output::Down>(q,b,nullptr,wy_base,in_ty_base,out_ty_base,wy_count);
+    } else if (ordinal==8) {
+        small::body<64,small::Source::Image,small::Output::Down>(q,b);
+    } else if ((ordinal>=1 && ordinal<=3) || (ordinal>=189 && ordinal<=191)) {
+        small::body<32>(q,b,nullptr,wy_base,in_ty_base,out_ty_base,wy_count);
+    } else if ((ordinal>=5 && ordinal<=7) || (ordinal>=184 && ordinal<=187)) {
+        small::body<64>(q,b);
+    } else {
+        return false;
+    }
+    return true;
+}

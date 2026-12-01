@@ -2,7 +2,7 @@
 
 ![Intel NR Suite 16:9 Banner](docs/images/cover-intel-nr-suite-16x9.jpg)
 
-[中文说明](README.zh-CN.md) · [Download v0.9.2-suite Clean Release](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.2-suite) · [Release Notes](RELEASE-NOTES.md) · [Full Optimization History (Vulkan → ESIMD)](docs/optimization/FULL-HISTORY.md) · [Suite Source Guide](source/intel-nr-suite/README.md)
+[中文说明](README.zh-CN.md) · [Download v0.9.2-suite Clean Release](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.2-suite) · [Release Notes](RELEASE-NOTES.md) · [Full Optimization History (Vulkan → ESIMD)](docs/optimization/FULL-HISTORY.md) · [Suite Source Guide](source/intel-nr-suite/README.md) · [Full Source Evolution Archive](source/evolution/README.md)
 
 **[v0.9.2-suite preview](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.2-suite)** unifies RE Engine, DX10/11/12 ReShade, Vulkan, DX9, external capture, and the built-in MPC-HC video player onto the native DX12 Presenter (`intel_nr_presenter.exe`), while preserving the native DX12 OptiScaler route, frozen **v0.8.1 Arc BMG baseline**, and **isolated Arc B390 (`PCI\VEN_8086&DEV_B080`) backend** (`Intel-NR-Suite.zip`, `47` files / `46` managed entries, `6,074,990` bytes — `intel_nr_presenter.exe` defaults to `WDA_NONE` for screen recording + optional `ExcludeFromCapture` toggle, all 4 `nrvk_bridge.dll` static CRT `/MT`, *Where Winds Meet* `Dxgi=true` + optional `fakenvapi`):
 
