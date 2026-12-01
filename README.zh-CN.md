@@ -1,8 +1,10 @@
-# Intel DLSS5 NR — DX12 通用 / Intel NR Suite
+# Intel NR Suite — 面向 Intel Arc 的全栈 XMX 神经渲染、多超分与 4× 帧生成增强套件
 
-[English](README.md) · [下载 v0.9.1-suite 洁净发布包](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.1-suite) · [版本说明](RELEASE-NOTES.md) · [完整优化历程 (Vulkan → ESIMD)](docs/optimization/FULL-HISTORY.md) · [套件源码说明](source/intel-nr-suite/README.md)
+![Intel NR Suite 中文封面](docs/images/cover-bilibili-zh-16x9.jpg)
 
-**[v0.9.1-suite 预发行版](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.1-suite)** 在冻结的 **v0.8.1 Arc BMG Level Zero ESIMD 基线**、**Arc B390 (`PCI\VEN_8086&DEV_B080`) 隔离专属后端** 与 **原生 DX12 OptiScaler 路线**之上，将所有非原生超分游戏（RE 引擎、DX10/11/12 ReShade、Vulkan、DX9）、外部捕获通道及内置视频播放器（MPC-HC）全面统一至自建原生 DX12 Presenter（`intel_nr_presenter.exe`）管线，并新增双光流实时热切与启动器「控制」保底面板（`Intel-NR-Suite.zip`，`47` 个文件 / `46` 项清单，`6,074,571` 字节；全部 4 份 `nrvk_bridge.dll` 已改静态 `/MT` 根治旧版 `msvcp140.dll` 崩溃，修复《燕云十六声》`Dxgi=true` 与可选 `fakenvapi` 集成）：
+[English](README.md) · [下载 v0.9.2-suite 洁净发布包](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.2-suite) · [版本说明](RELEASE-NOTES.md) · [完整优化历程 (Vulkan → ESIMD)](docs/optimization/FULL-HISTORY.md) · [套件源码说明](source/intel-nr-suite/README.md)
+
+**[v0.9.2-suite 预发行版](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.2-suite)** 在冻结的 **v0.8.1 Arc BMG Level Zero ESIMD 基线**、**Arc B390 (`PCI\VEN_8086&DEV_B080`) 隔离专属后端** 与 **原生 DX12 OptiScaler 路线**之上，将所有非原生超分游戏（RE 引擎、DX10/11/12 ReShade、Vulkan、DX9）、外部捕获通道及内置视频播放器（MPC-HC）全面统一至自建原生 DX12 Presenter（`intel_nr_presenter.exe`）管线，并新增双光流实时热切与启动器「控制」保底面板（`Intel-NR-Suite.zip`，`47` 个文件 / `46` 项清单，`6,074,990` 字节；自建 DX12 窗口默认 `WDA_NONE` 解除防录屏并支持面板热切、全 4 份 `/MT` 静态 `nrvk_bridge.dll`、修复《燕云十六声》`Dxgi=true` 与可选 `fakenvapi`）：
 
 - **统一原生 DX12 Presenter 管线（`intel_nr_presenter.exe`）**：原生 DX12 游戏继续保留 `optiscaler` 主路线（含三层代理 DLL 探测与 4 层 UE 扫描）；RE 引擎（`re-engine-presenter` / `re-engine-reshade`）、ReShade、Vulkan、DX9/DXVK、外部捕获及内置 MPC-HC 播放器全部统一收口至单一原生 DX12 Presenter，原生集成 **Intel NR + Stage 2 超分（Intel VSR / XeSS 2 / FSR4 XMX）+ Stage 3 帧生成（XeFG 2×/3×/4× + XeLL）+ 统一 ImGui 控制面板**；旧版 `OptiHost.exe` 与 RE-Opti 路线退居右下角折叠实验项；
 - **RE 引擎原生喂帧与 2×/4× XeFG 满血修复**：`re-engine-presenter` 设为 RE2 / RE3 / RE4 / RE7 / RE8 / DMC5 默认推荐路线；XeFG 无黑边时直接吃源分辨率 MV 与深度（跳过冗余 1440p CS 对齐），配合 2-in-flight 有界背压与 `PresenterAck()` 实际序号确认，彻底消除启动卡帧与 4× 跳帧退化；面板开关前排空 Presentation Fence，连续 53 次高频开关面板零 DX12 设备丢失；

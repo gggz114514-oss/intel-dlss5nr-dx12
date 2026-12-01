@@ -862,6 +862,7 @@ struct Presenter
     RECT detachedUserRect {};
     uint32_t detachedClientW = 0, detachedClientH = 0;
     bool nativeWindow = false, movingWindow = false, changingWindowStyle = false, detachedMaximized = false;
+    bool appliedExcludeFromCapture = false;
     bool nativeMouseEngaged = false;
     ULONGLONG panelFocusDeadline = 0;
     bool panelPreservesGameFocus = false;
@@ -1319,13 +1320,13 @@ struct Presenter
         panelCfg.detachedWindow = externalCapture || reNativeFeed;
         if (reNativeFeed)
         {
-            SetWindowDisplayAffinity(overlayHwnd, WDA_NONE);
             const char* source = (rawSnap.flags & ovl::OVL_FLAG_RE_VIA_RESHADE) ? "REFramework via ReShade" : "REFramework";
             LogLine("INFO", "%s native D3D12 feed: %ux%u, jitter=(%.4f, %.4f), MV scale=(%.3f, %.3f)",
                     source, rawSnap.width, rawSnap.height, rawSnap.jitterX, rawSnap.jitterY, rawSnap.mvScaleX, rawSnap.mvScaleY);
         }
         const bool loadedIni = panelCfg.LoadIni(exeDir / L"intel_nr_overlay.ini");
         panelSeeded = true;
+        SyncDisplayAffinity(true);
         hotkeys.SetBindings(panelCfg.hotkeys, externalCapture);
         if (reNativeFeed)
             SyncWindowStyle();
@@ -1655,8 +1656,22 @@ struct Presenter
         }
     }
 
+    void SyncDisplayAffinity(bool force = false)
+    {
+        const bool wantExclude = panelCfg.excludeFromCapture;
+        if (!force && wantExclude == appliedExcludeFromCapture)
+            return;
+        if (overlayHwnd)
+        {
+            SetWindowDisplayAffinity(overlayHwnd, wantExclude ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE);
+            appliedExcludeFromCapture = wantExclude;
+            LogLine("INFO", "Window display affinity=%s", wantExclude ? "WDA_EXCLUDEFROMCAPTURE" : "WDA_NONE");
+        }
+    }
+
     void SyncWindowStyle()
     {
+        SyncDisplayAffinity(false);
         const bool wantNative = panelCfg.detachedWindow && !panelCfg.scaleToMonitor;
         if (wantNative == nativeWindow)
             return;
@@ -1716,7 +1731,7 @@ struct Presenter
             SetWindowPos(overlayHwnd, HWND_TOPMOST, 0, 0, 0, 0,
                          SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
         }
-        SetWindowDisplayAffinity(overlayHwnd, reNativeFeed ? WDA_NONE : WDA_EXCLUDEFROMCAPTURE);
+        SyncDisplayAffinity(true);
         changingWindowStyle = false;
         haveLastRect = false;
         RememberDetachedWindow();
@@ -5131,7 +5146,7 @@ HWND CreateOverlayWindow(HINSTANCE hInst)
     if (hwnd)
     {
         SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
-        SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+        SetWindowDisplayAffinity(hwnd, WDA_NONE);
     }
     return hwnd;
 }

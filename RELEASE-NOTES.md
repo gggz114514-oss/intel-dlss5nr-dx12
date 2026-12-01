@@ -1,5 +1,19 @@
 # Intel NR 版本说明
 
+## [v0.9.2-suite](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.2-suite)
+
+- **修复自建 DX12 Presenter 窗口（`intel_nr_presenter.exe`）默认防录屏导致无法录屏/截图的问题**（`Intel-NR-Suite.zip`，`47` 个文件 / `46` 项清单，`6,074,990` 字节；零第三方二进制、零外部着色器、零模型权重）：
+  - `intel_nr_presenter.cpp` 创建窗口与切换窗口模式时全路线默认改为 `SetWindowDisplayAffinity(hwnd, WDA_NONE)`，不再对 ReShade、Vulkan、DX9/DXVK、MPC-HC 播放器及外部捕获路线硬编码 `WDA_EXCLUDEFROMCAPTURE`，使 OBS 显示器捕获、Windows Game Bar、Intel 驱动录屏与系统截图工具开箱即可正常捕获自建 DX12 窗口（同时避免强制走 DWM 合成）；
+  - 面板新增可选复选框 **「防录屏/防抓屏套娃 (`ExcludeFromCapture`)」**（默认关闭，持久化写入 `intel_nr_overlay.ini`，仅在极少数抓屏回环场景按需开启）；
+  - 完整保留 `v0.9.1-suite` 全部修复（全 4 份 BMG/B390 静态 `/MT` `nrvk_bridge.dll`、《燕云十六声》`Dxgi=true` 与可选 `fakenvapi` 支持）。
+- SHA256 校验：
+  - `Intel-NR-Suite.zip`: `9e0d710b25df2cfba57c49b7f264a4c15c1ccf0a7f91cdfcd8a9ba2d1cf2c8df`
+  - `host/intel_nr_presenter.exe`: `1ca942e4392044504a59cbf68c1259b1b7b457c7a86981c286bdcd49a7bbd29b`
+  - `runtime/nrvk_bridge.dll` (BMG Full `/MT`): `25c4a44247c06231a3f471eb820efceceea7829698443e240b7102681fd10818`
+  - `nr-intel/small/nrvk_bridge.dll` (BMG Small `/MT`): `5fb3f6e07653109eb2b96ede62afd7af21f9fca1a0f6a4de6efe37303087edc9`
+  - `nr-intel/b390/full/nrvk_bridge.dll` (B390 Full `/MT`): `a11400444df50a79e992654128088a102e2850c503691bf367833514fd428196`
+  - `nr-intel/b390/small/nrvk_bridge.dll` (B390 Small `/MT`): `d4770dcb63dd6822c106c362f1b2902424ece58de4a08132efd70e0802e7fdd3`
+
 ## [v0.9.1-suite](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.1-suite)
 
 - **全 4 份 `nrvk_bridge.dll` 统一改为静态运行库（`/MT`），根治旧版 `msvcp140.dll` ABI 秒崩**（`Intel-NR-Suite.zip`，`47` 个文件 / `46` 项清单，`6,074,571` 字节；零第三方二进制、零外部着色器、零模型权重）：

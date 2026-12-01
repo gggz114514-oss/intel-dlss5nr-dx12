@@ -26,6 +26,7 @@ struct PanelConfig
     bool enableXeLl = true;
     int baseFpsLimit = 0;
     bool detachedWindow = false;
+    bool excludeFromCapture = false;
     bool keepAspect = true;
     bool mouseMapEnabled = true;
     bool scaleCursor = true;
@@ -132,6 +133,7 @@ struct PanelConfig
         enableXeLl = true;
         baseFpsLimit = 0;
         detachedWindow = false;
+        excludeFromCapture = false;
         keepAspect = mouseMapEnabled = scaleCursor = true;
         screenshotAB = false;
         captureDuplicates = 1;
@@ -229,6 +231,7 @@ struct PanelConfig
         const int old = std::clamp(ReadIniInt(s, L"CapturePacing", 0, p), 0, 5);
         baseFpsLimit = std::clamp(ReadIniInt(s, L"BaseFpsLimit", oldPacing[old], p), 0, 13);
         detachedWindow = ReadIniBool(s, L"DetachedWindow", detachedWindow, p);
+        excludeFromCapture = ReadIniBool(s, L"ExcludeFromCapture", excludeFromCapture, p);
         keepAspect = ReadIniBool(s, L"KeepAspect", keepAspect, p);
         mouseMapEnabled = ReadIniBool(s, L"MouseMapEnabled", mouseMapEnabled, p);
         scaleCursor = ReadIniBool(s, L"ScaleCursor", scaleCursor, p);
@@ -290,6 +293,7 @@ struct PanelConfig
         WriteIniInt(s, L"EnableXeLL", enableXeLl ? 1 : 0, p);
         WriteIniInt(s, L"BaseFpsLimit", baseFpsLimit, p);
         WriteIniInt(s, L"DetachedWindow", detachedWindow, p);
+        WriteIniInt(s, L"ExcludeFromCapture", excludeFromCapture ? 1 : 0, p);
         WriteIniInt(s, L"KeepAspect", keepAspect, p);
         WriteIniInt(s, L"MouseMapEnabled", mouseMapEnabled, p);
         WriteIniInt(s, L"ScaleCursor", scaleCursor, p);
@@ -863,6 +867,8 @@ inline PanelUiResult DrawUnifiedPanel(PanelConfig& cfg, const PanelTelemetry& te
             }
         }
         res.changed |= ImGui::Checkbox("独立增强窗口 (不粘原窗)", &cfg.detachedWindow);
+        res.changed |= ImGui::Checkbox("防录屏/防抓屏套娃 (ExcludeFromCapture)", &cfg.excludeFromCapture);
+        HelpMarker("默认关闭，允许 OBS/驱动录屏/Game Bar 与系统截图正常捕获本 DX12 窗口；仅在极少数外部抓屏出现套娃回环时开启。");
         res.changed |= ImGui::Checkbox("保持画面比例 (防拉伸)", &cfg.keepAspect);
         res.changed |= ImGui::Checkbox("缩放鼠标映射 (零延迟)", &cfg.mouseMapEnabled);
         if (cfg.mouseMapEnabled)
