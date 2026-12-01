@@ -99,7 +99,8 @@ This project stands on the shoulders of many open-source projects, authors, and 
 
 ### Community Creators & Special Thanks
 - **Bilibili creators 「未完灬丶待續」 and 「政宗SAMA」**: Special thanks for community testing, technical inspiration, workflow validation, and sharing feedback.
-- **Community FSR 4 Intel XMX & Arc B390 (`Xe3 / PTL`) contributors**: Thanks to community contributors for FSR 4 Intel XMX compatibility research and Arc B390 hardware kernel bring-up & testing.
+- **nitec — FSR4 INT8 - XMX Edition** (OptiScaler Discord `support` section): Special thanks to original author **nitec** for the Intel Arc XMX FSR 4 INT8 build (not redistributed in clean releases; obtain from the original thread and import locally).
+- **Community Arc B390 (`Xe3 / PTL`) contributors**: Thanks for Arc B390 hardware kernel bring-up and verification.
 
 ### DLSS 5 Neural Rendering & OptiScaler Host Core References
 - **[mochizuki0323 (Mochizuki / 望月) — DLSSNR-AMD](https://github.com/mochizuki0323/DLSSNR-AMD)** (MIT): Core architectural reference for model extraction/unpacking, Swin/Attention/FFN/DS/UPS network organization, and producer-consumer tensor layouts.

@@ -100,7 +100,8 @@
 
 ### 社区创作者与特别鸣谢
 - **B 站 UP 主「未完灬丶待續」**、**B 站 UP 主「政宗SAMA」**：感谢在社区测试、方案验证、思路启发与推广反馈上的大力支持。
-- **社区 FSR 4 Intel XMX 与 Arc B390 (`Xe3 / PTL`) 适配贡献者**：感谢社区探索的 FSR 4 Intel XMX 兼容方案及 Arc B390 真机内核适配与验证。
+- **nitec — FSR4 INT8 - XMX Edition**（OptiScaler Discord `support` 分区原帖作者）：感谢为 Intel Arc XMX 带来高性能 FSR 4 INT8 适配（洁净发布包不重分发，请前往原帖获取并本地导入）。
+- **社区 Arc B390 (`Xe3 / PTL`) 适配贡献者**：感谢 Arc B390 真机内核适配与验证工作。
 
 ### DLSS 5 神经渲染与 OptiScaler 宿主核心参考
 - **[mochizuki0323（望月）— DLSSNR-AMD](https://github.com/mochizuki0323/DLSSNR-AMD)**（MIT）：模型提取与解包、网络结构、Swin/Attention/FFN/DS/UPS 组织与生产者-消费者布局的核心架构参考。
