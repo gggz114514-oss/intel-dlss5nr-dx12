@@ -1,6 +1,6 @@
 ﻿# AMD install.ps1 lines 204-254: local selection -> extract -> validate -> package cache,
 # with a temporary copy only when the package cannot be written. No DLL is loaded.
-$sources = Get-Content -Raw -LiteralPath (Join-Path $here 'deps\deps-sources.json') | ConvertFrom-Json
+$sources = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'deps-sources.json') -Encoding UTF8 | ConvertFrom-Json
 $modelFiles = Get-Content -Raw -LiteralPath (Join-Path $here 'deps\model-files.json') | ConvertFrom-Json
 $imports = @{}
 if ($ImportsJson) {
@@ -48,10 +48,27 @@ function Select-Import($entry) {
     Add-Type -AssemblyName System.Windows.Forms
     $dialog = New-Object System.Windows.Forms.OpenFileDialog
     $dialog.Title = "Import $($entry.label) (Cancel skips this component)"
-    $patterns = '*.dll;*.exe;*.zip;*.7z;*.tar.gz;*.fx;*.fxh;*.addon;*.addon64;*.addon32'
+    $patterns = '*.dll;*.asi;*.exe;*.zip;*.7z;*.tar.gz;*.fx;*.fxh;*.addon;*.addon64;*.addon32'
     $dialog.Filter = "Local component ($patterns)|$patterns"
     if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { return $null }
     return $dialog.FileName
+}
+
+function Get-ImportPeVersion([string]$path) {
+    if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+    try {
+        $vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($path)
+        $ver = [version]::new($vi.FileMajorPart, $vi.FileMinorPart, $vi.FileBuildPart, $vi.FilePrivatePart)
+        if ($ver -gt ([version]::new(0, 0, 0, 0))) { return $ver }
+    } catch {}
+    return $null
+}
+
+function Test-StandaloneXeSSDll([string]$libxessPath) {
+    if (-not $libxessPath -or -not (Test-Path -LiteralPath $libxessPath -PathType Leaf)) { return $false }
+    if ((Get-ExeBits $libxessPath) -ne 64) { return $false }
+    $ver = Get-ImportPeVersion $libxessPath
+    return ($null -ne $ver -and $ver -ge ([version]'1.2.0.0'))
 }
 
 function Test-ImportArchive([string]$path) {
@@ -81,13 +98,28 @@ function Expand-Import([string]$path, [string]$work) {
 }
 
 function Test-DependencyCache($entry, [string]$root, [int]$arch) {
-    foreach ($file in $entry.files) {
-        $name = $file.name.Replace('{bits}', [string]$arch)
-        $path = Join-Path $root $name
-        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
-        $needBits = if ($file.bits -eq 'target') { $arch } else { [int]$file.bits }
-        if ($needBits -and (Get-ExeBits $path) -ne $needBits) { return $false }
-        if ($file.sha256 -and (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ine $file.sha256) { return $false }
+    if ($entry.kind -eq 'xess') {
+        $mainDll = Join-Path $root 'libxess.dll'
+        if (-not (Test-Path -LiteralPath $mainDll -PathType Leaf)) { return $false }
+        if ((Get-ExeBits $mainDll) -ne 64) { return $false }
+        $isStandalone = Test-StandaloneXeSSDll $mainDll
+        $hasSplitSibling = Test-Path -LiteralPath (Join-Path $root 'igxess.dll') -PathType Leaf
+        if (-not $isStandalone -or $hasSplitSibling) {
+            foreach ($file in $entry.files) {
+                $path = Join-Path $root $file.name
+                if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+                if ((Get-ExeBits $path) -ne 64) { return $false }
+            }
+        }
+    } else {
+        foreach ($file in $entry.files) {
+            $name = $file.name.Replace('{bits}', [string]$arch)
+            $path = Join-Path $root $name
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+            $needBits = if ($file.bits -eq 'target') { $arch } else { [int]$file.bits }
+            if ($needBits -and (Get-ExeBits $path) -ne $needBits) { return $false }
+            if ($file.sha256 -and (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ine $file.sha256) { return $false }
+        }
     }
     $receipt = Join-Path $root 'IMPORT.json'
     if (Test-Path -LiteralPath $receipt -PathType Leaf) {
@@ -107,10 +139,15 @@ function Copy-ImportFile([string]$src, [string]$root, [string]$name) {
     Copy-Item -LiteralPath $src -Destination $out -Force
 }
 
-function Commit-Import([string]$prepared, [string]$relative) {
+function Commit-Import([string]$prepared, [string]$relative, [switch]$ReplaceFiles) {
     $dest = Join-Path $here $relative
     try {
         New-Item -ItemType Directory -Force -Path $dest | Out-Null
+        if ($ReplaceFiles) {
+            foreach ($old in Get-ChildItem -LiteralPath $dest -Force -ErrorAction SilentlyContinue) {
+                Remove-Item -LiteralPath $old.FullName -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
         foreach ($item in Get-ChildItem -LiteralPath $prepared) {
             Copy-Item -LiteralPath $item.FullName -Destination $dest -Recurse -Force
         }
@@ -152,18 +189,74 @@ function Resolve-Dependency([string]$id, [int]$arch = 64) {
         }
         $prepared = Join-Path $work 'prepared'
         New-Item -ItemType Directory -Path $prepared | Out-Null
-        foreach ($file in $entry.files) {
-            $name = $file.name.Replace('{bits}', [string]$arch)
-            $leaf = Split-Path -Leaf $name
-            $needBits = if ($file.bits -eq 'target') { $arch } else { [int]$file.bits }
-            $exact = Join-Path $root $name
-            $found = if (Test-Path -LiteralPath $exact -PathType Leaf) {
-                @(Get-Item -LiteralPath $exact | Where-Object { (-not $needBits) -or (Get-ExeBits $_.FullName) -eq $needBits })
+        if ($entry.kind -eq 'xess') {
+            $exact = Join-Path $root 'libxess.dll'
+            $xessMain = if (Test-Path -LiteralPath $exact -PathType Leaf) {
+                @(Get-Item -LiteralPath $exact | Where-Object { (Get-ExeBits $_.FullName) -eq 64 })
             } else {
-                @(Get-ChildItem -LiteralPath $root -Recurse:$isArchive -File -Filter $leaf | Where-Object { (-not $needBits) -or (Get-ExeBits $_.FullName) -eq $needBits })
+                @(Get-ChildItem -LiteralPath $root -Recurse:$isArchive -File -Filter 'libxess.dll' | Where-Object { (Get-ExeBits $_.FullName) -eq 64 })
             }
-            if ($found.Count -ne 1) { throw "Expected one $name ($needBits-bit if PE), found $($found.Count). Select the matching archive or an extracted component file." }
-            Copy-ImportFile $found[0].FullName $prepared $name
+            if ($xessMain.Count -ne 1) { throw "Expected one libxess.dll (64-bit), found $($xessMain.Count)." }
+            $mainSrc = $xessMain[0].FullName
+            Copy-ImportFile $mainSrc $prepared 'libxess.dll'
+            $isStandalone = Test-StandaloneXeSSDll $mainSrc
+            $xessDir = $xessMain[0].DirectoryName
+            $hasSplit = Test-Path -LiteralPath (Join-Path $xessDir 'igxess.dll') -PathType Leaf
+            if (-not $isStandalone -or $hasSplit) {
+                foreach ($compName in @('igxess.dll', 'XeFX.dll', 'XeFX_Loader.dll')) {
+                    $cExact = Join-Path $xessDir $compName
+                    $cFound = if (Test-Path -LiteralPath $cExact -PathType Leaf) {
+                        @(Get-Item -LiteralPath $cExact | Where-Object { (Get-ExeBits $_.FullName) -eq 64 })
+                    } else {
+                        @(Get-ChildItem -LiteralPath $root -Recurse:$isArchive -File -Filter $compName | Where-Object { (Get-ExeBits $_.FullName) -eq 64 })
+                    }
+                    if ($cFound.Count -ne 1) { throw "Legacy split XeSS requires $compName (64-bit), found $($cFound.Count). Use a standalone XeSS 2.0+ libxess.dll or complete 4-file XeSS package." }
+                    Copy-ImportFile $cFound[0].FullName $prepared $compName
+                }
+            } else {
+                $verStr = (Get-ImportPeVersion $mainSrc).ToString()
+                Say "Detected standalone XeSS runtime (libxess.dll v$verStr)."
+            }
+        } else {
+            foreach ($file in $entry.files) {
+                $name = $file.name.Replace('{bits}', [string]$arch)
+                $leaf = Split-Path -Leaf $name
+                $needBits = if ($file.bits -eq 'target') { $arch } else { [int]$file.bits }
+                $exact = Join-Path $root $name
+                $found = if (Test-Path -LiteralPath $exact -PathType Leaf) {
+                    @(Get-Item -LiteralPath $exact | Where-Object { (-not $needBits) -or (Get-ExeBits $_.FullName) -eq $needBits })
+                } else {
+                    @(Get-ChildItem -LiteralPath $root -Recurse:$isArchive -File -Filter $leaf | Where-Object { (-not $needBits) -or (Get-ExeBits $_.FullName) -eq $needBits })
+                }
+                if ($found.Count -ne 1) { throw "Expected one $name ($needBits-bit if PE), found $($found.Count). Select the matching archive or an extracted component file." }
+                Copy-ImportFile $found[0].FullName $prepared $name
+                if ($id -eq 're-upscaler-base' -and $leaf -ieq 'PDPerfPlugin.dll') {
+                    $ver = Get-ImportPeVersion $found[0].FullName
+                    if ($ver -and $ver -ge [version]'1.2.0.0') {
+                        Say "WARNING: PDPerfPlugin.dll v$ver >= 1.2.0 detected; REFramework pd-upscaler commonly requires v1.1.2 to avoid 'Backend is not loaded'."
+                    }
+                    $dlss = Join-Path $found[0].DirectoryName 'nvngx_dlss.dll'
+                    if ((Get-ExeBits $dlss) -ne 64 -and $isArchive) {
+                        $siblings = @(Get-ChildItem -LiteralPath $root -Recurse -File -Filter 'nvngx_dlss.dll' |
+                            Where-Object { (Get-ExeBits $_.FullName) -eq 64 })
+                        if ($siblings.Count -eq 1) { $dlss = $siblings[0].FullName }
+                    }
+                    if ((Get-ExeBits $dlss) -eq 64) { Copy-ImportFile $dlss $prepared 'nvngx_dlss.dll' }
+                }
+                if ($id -eq 'fsr4-xmx' -and $leaf -ieq 'amd_fidelityfx_upscaler_dx12.dll') {
+                    $fsrDir = $found[0].DirectoryName
+                    foreach ($sibName in @('fsr-original.dll', 'nvngx_dlss.dll')) {
+                        $sibCand = Join-Path $fsrDir $sibName
+                        if (-not (Test-Path -LiteralPath $sibCand -PathType Leaf) -and $isArchive) {
+                            $sibHit = @(Get-ChildItem -LiteralPath $root -Recurse -File -Filter $sibName | Where-Object { (Get-ExeBits $_.FullName) -eq 64 })
+                            if ($sibHit.Count -eq 1) { $sibCand = $sibHit[0].FullName }
+                        }
+                        if ((Test-Path -LiteralPath $sibCand -PathType Leaf) -and (Get-ExeBits $sibCand) -eq 64) {
+                            Copy-ImportFile $sibCand $prepared $sibName
+                        }
+                    }
+                }
+            }
         }
         if ($entry.kind -eq 'shaders') {
             $anchor = @(Get-ChildItem -LiteralPath $root -Recurse:$isArchive -File -Filter $entry.anchor)
@@ -196,7 +289,8 @@ function Resolve-Dependency([string]$id, [int]$arch = 64) {
             $receipt.files += @{ name = $f.FullName.Substring($prepared.Length + 1); sha256 = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash }
         }
         $receipt | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $prepared 'IMPORT.json') -Encoding UTF8
-        $cached = Commit-Import $prepared $relative
+        $replaceFlag = ($entry.kind -eq 'xess' -or $id -eq 're-upscaler-base')
+        $cached = Commit-Import $prepared $relative -ReplaceFiles:$replaceFlag
         Say "Imported and cached $id -> $cached"
         return $cached
     } catch {

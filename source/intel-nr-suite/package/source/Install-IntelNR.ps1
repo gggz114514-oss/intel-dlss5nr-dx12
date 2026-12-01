@@ -5,9 +5,11 @@
     [string]$ImportsJson = '',
     [string[]]$Skip = @(),
     [ValidateSet('official', 'custom')][string]$OptiScalerVariant = 'official',
+    [ValidateSet('amd', 'reshade')][string]$OpticalFlow = 'amd',
     [ValidateSet('obs', 'wgc')][string]$Capture = 'obs',
     [ValidateSet('auto', 'default', 'b390')][string]$NrBackend = 'auto',
     [ValidateSet('auto', 'dxgi.dll', 'winmm.dll', 'd3d12.dll', 'version.dll', 'winhttp.dll', 'dbghelp.dll', 'wininet.dll')][string]$ProxyDll = 'auto',
+    [ValidateSet('auto', 'enhanced-asi', 'sl-only', 'full', 'off')][string]$SpoofingMode = 'auto',
     [switch]$EnableUiMask,
     [switch]$NonInteractive,
     [string]$LogOutput = '',
@@ -63,7 +65,7 @@ if (Test-Path -LiteralPath $Target -PathType Leaf) {
     $game = Split-Path -Parent $exe
 } elseif (Test-Path -LiteralPath $Target -PathType Container) {
     $game = (Resolve-Path -LiteralPath $Target).Path
-    $cands = @(Get-ChildItem -LiteralPath $game -Filter '*.exe' -File | Where-Object { $_.Name -notin 'OptiHost.exe', 'OptiHostLauncher.exe' })
+    $cands = @(Get-ChildItem -LiteralPath $game -Filter '*.exe' -File | Where-Object { $_.Name -notin 'OptiHost.exe', 'OptiHostLauncher.exe', 'intel_nr_presenter.exe' })
     if ($cands.Count -eq 1) {
         $exe = $cands[0].FullName
     } else {
@@ -73,6 +75,15 @@ if (Test-Path -LiteralPath $Target -PathType Leaf) {
     Fail "路径不存在: $Target"
 }
 $exeBase = if ($exe) { [System.IO.Path]::GetFileNameWithoutExtension($exe) } else { '' }
+if ($exeBase -ieq 'witcher3' -and (Split-Path -Leaf $game) -ieq 'x64') {
+    $w3Dx12Dir = Join-Path (Split-Path -Parent $game) 'x64_dx12'
+    $w3Dx12Exe = Join-Path $w3Dx12Dir 'witcher3.exe'
+    if (Test-Path -LiteralPath $w3Dx12Exe -PathType Leaf) {
+        $exe = (Resolve-Path -LiteralPath $w3Dx12Exe).Path
+        $game = $w3Dx12Dir
+        Say "Redirected Witcher 3 target to DX12 executable: $exe"
+    }
+}
 $bits = if ($exe) { Get-ExeBits $exe } else { 64 }
 $manifest = Join-Path $game $ManifestName
 $backup = Join-Path $game $BackupName
@@ -85,36 +96,53 @@ if (-not $Route) {
     Say "目标目录: $game"
     Say ''
     Say '请选择安装/操作模式:'
-    Say '  1) OptiScaler   64位 DX12 游戏自带 DLSS/FSR/XeSS  [游戏内 Insert 打开 OptiScaler]'
-    Say '  2) ReShade      DX10/11/12 游戏/播放器，32/64位，共享给 OptiHost'
-    Say '  3) Vulkan       ReShade 本地 Layer，共享给 OptiHost'
-    Say '  4) DX9          DXVK + Vulkan + ReShade，32/64位'
-    Say '  5) 卸载还原     移除本次安装并恢复所有原始备份文件'
-    Say '  6) 收集日志     打包日志、配置、显卡驱动信息为 Zip'
-    Say '  7) 外部捕获     便携 OBS（默认）/ WGC + OptiHost，不注入源程序'
-    $pick = Read-Host '请输入 1-7'
+    Say '  1) 原生 DX12 (OptiScaler)'
+    Say '  2) RE 引擎原生增强 (统一 DX12 管线)'
+    Say '  3) RE 引擎 + ReShade 滤镜 (统一 DX12 管线)'
+    Say '  4) DX10 / DX11 / DX12 (统一 DX12 管线)'
+    Say '  5) Vulkan (统一 DX12 管线)'
+    Say '  6) DX9 / DXVK (统一 DX12 管线)'
+    Say '  7) 卸载还原'
+    Say '  8) 收集日志'
+    Say '  9) [实验/旧版] RE-Opti'
+    Say ' 10) [实验/旧版] ReShade'
+    Say ' 11) [实验/旧版] Vulkan'
+    Say ' 12) [实验/旧版] DX9'
+    Say ' 13) [实验/旧版] OptiHost 外部捕获'
+    $pick = Read-Host '请输入 1-13'
     switch ($pick.Trim()) {
         '1' { $Route = 'optiscaler' }
-        '2' { $Route = 'reshade' }
-        '3' { $Route = 'vulkan' }
-        '4' { $Route = 'dx9' }
-        '5' { $Route = 'remove' }
-        '6' { $Route = 'logs' }
-        '7' { $Route = 'capture' }
+        '2' { $Route = 're-engine-presenter' }
+        '3' { $Route = 're-engine-reshade' }
+        '4' { $Route = 'reshade' }
+        '5' { $Route = 'vulkan' }
+        '6' { $Route = 'dx9' }
+        '7' { $Route = 'remove' }
+        '8' { $Route = 'logs' }
+        '9' { $Route = 're-engine' }
+        '10' { $Route = 'reshade-legacy' }
+        '11' { $Route = 'vulkan-legacy' }
+        '12' { $Route = 'dx9-legacy' }
+        '13' { $Route = 'capture-legacy' }
         default { Fail "无效选项: $pick" }
     }
 }
 $Route = $Route.ToLowerInvariant()
 if ($Route -in 'dx10', 'dx11', 'dx12') { $Route = 'reshade' }
-if ('optiscaler', 'reshade', 'vulkan', 'dx9', 'capture', 'remove', 'clean-legacy', 'logs' -notcontains $Route) {
+if ($Route -in 'reshade-native', 'vulkan-native', 'dx9-native') { $Route = $Route -replace '-native$', '' }
+if ($Route -eq 'capture') {
+    Say 'CLI capture is a legacy compatibility alias. Use the Manager capture page for Intel NR Presenter.'
+    $Route = 'capture-legacy'
+}
+if ('optiscaler', 're-engine', 're-engine-presenter', 're-engine-reshade', 'reshade', 'reshade-legacy', 'vulkan', 'vulkan-legacy', 'dx9', 'dx9-legacy', 'capture-legacy', 'remove', 'clean-legacy', 'logs', 'apply-spoofing' -notcontains $Route) {
     Fail "未知模式: $Route"
 }
-if ($Route -notin 'capture', 'remove', 'clean-legacy', 'logs' -and (-not $exe -or $bits -eq 0)) { Fail 'Select a valid x86/x64 PE target EXE.' }
-if ($Route -eq 'optiscaler' -and $bits -ne 64) { Fail 'The native OptiScaler route requires a 64-bit target.' }
+if ($Route -notin 'capture-legacy', 'remove', 'clean-legacy', 'logs', 'apply-spoofing' -and (-not $exe -or $bits -eq 0)) { Fail 'Select a valid x86/x64 PE target EXE.' }
+if ($Route -in 'optiscaler', 're-engine', 're-engine-presenter', 're-engine-reshade' -and $bits -ne 64) { Fail 'The native OptiScaler / RE Engine route requires a 64-bit target.' }
 if ($ImportsJson) { $ImportsJson = (Resolve-Path -LiteralPath $ImportsJson).Path }
 if ($Dll -and (Test-Path -LiteralPath $Dll -PathType Leaf)) { $Dll = (Resolve-Path -LiteralPath $Dll).Path }
 
-if (-not $NonInteractive -and $Route -notin 'remove', 'clean-legacy', 'logs' -and
+if (-not $NonInteractive -and $Route -in 'optiscaler', 're-engine', 'reshade-legacy', 'vulkan-legacy', 'dx9-legacy', 'capture-legacy' -and
     -not $PSBoundParameters.ContainsKey('OptiScalerVariant')) {
     Say ''
     Say '请选择 OptiScaler 版本'
@@ -147,7 +175,7 @@ if ($Route -ne 'logs') {
         if ($Dll) { $elevated += " -Dll `"$Dll`"" }
         if ($ImportsJson) { $elevated += " -ImportsJson `"$ImportsJson`"" }
         if ($Skip.Count) { $elevated += " -Skip `"$($Skip -join ',')`"" }
-        $elevated += " -OptiScalerVariant $OptiScalerVariant -Capture $Capture -NrBackend $NrBackend -ProxyDll $ProxyDll"
+        $elevated += " -OptiScalerVariant $OptiScalerVariant -OpticalFlow $OpticalFlow -Capture $Capture -NrBackend $NrBackend -ProxyDll $ProxyDll -SpoofingMode $SpoofingMode"
         if ($EnableUiMask) { $elevated += ' -EnableUiMask' }
         if ($NonInteractive) { $elevated += ' -NonInteractive' }
         if ($LogOutput) { $elevated += " -LogOutput `"$LogOutput`"" }
@@ -372,11 +400,25 @@ function Remove-LegacyMods {
         'fakenvapi.dll', 'fakenvapi.ini', 'fakenvapi.log',
         'dlssg_to_fsr3_amd_is_better.dll', 'dlssg_to_fsr3.log',
         'nrvk_bridge.dll', 'port_network_bridge_backend.dll', 'nr_hdr_proxy.hlsl',
-        'AmdSpoofing.log', 'amd_bridge.log', 'fsr-original.dll', 'intel-nr-install.json'
+        'AmdSpoofing.log', 'amd_bridge.log', 'intel-nr-install.json'
     )
     foreach ($mf in $explicitModFiles) {
         if (Test-Path -LiteralPath (Join-Path $game $mf) -PathType Leaf) {
             & $moveToQuarantine $mf
+        }
+    }
+    # Protect fsr-original.dll: if paired with an XMX wrapper in a game with native upscalers,
+    # restore fsr-original.dll back to amd_fidelityfx_upscaler_dx12.dll instead of stranding the wrapper.
+    $legacyFsrOrig = Join-Path $game 'fsr-original.dll'
+    $legacyFsrMain = Join-Path $game 'amd_fidelityfx_upscaler_dx12.dll'
+    if (Test-Path -LiteralPath $legacyFsrOrig -PathType Leaf) {
+        if ($hasNativeUpscaler -and (Test-Path -LiteralPath $legacyFsrMain -PathType Leaf)) {
+            & $moveToQuarantine 'amd_fidelityfx_upscaler_dx12.dll'
+            Copy-Item -LiteralPath $legacyFsrOrig -Destination $legacyFsrMain -Force
+            & $moveToQuarantine 'fsr-original.dll'
+            Say 'Restored fsr-original.dll back to amd_fidelityfx_upscaler_dx12.dll during legacy cleanup.'
+        } elseif (-not $hasNativeUpscaler) {
+            & $moveToQuarantine 'fsr-original.dll'
         }
     }
 
@@ -413,6 +455,15 @@ function Remove-LegacyMods {
         if (Test-Path -LiteralPath (Join-Path $game $modDir) -PathType Container) {
             & $moveToQuarantine $modDir
         }
+    }
+    $legacySpoofAsi = Join-Path $game 'plugins\AmdSpoofing.asi'
+    if (Test-Path -LiteralPath $legacySpoofAsi -PathType Leaf) {
+        try {
+            $asiHash = (Get-FileHash -LiteralPath $legacySpoofAsi -Algorithm SHA256).Hash
+            if ($asiHash -ieq '3EDBA77B3E7A9BC650765D492EF72B9515B6CD540F9092B962E934BC7FFF7A92') {
+                & $moveToQuarantine 'plugins\AmdSpoofing.asi'
+            }
+        } catch {}
     }
     $legacyLayerJson = Target-Path 'reshade-layer\ReShade.json'
     foreach ($vkReg in @(

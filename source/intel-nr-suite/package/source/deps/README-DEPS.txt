@@ -39,6 +39,19 @@ Download fields in deps-sources.json
 Use the installer to import dependencies. Open the original OptiScaler menu
 with Insert to control NR, super resolution and frame generation.
 
+RE Engine local imports (re-engine)
+
+- Choose reframework-re2, -re3, -re7, -re8, -dmc5 or -re4 in Dependency Center
+  for the matching DX12 dinput8.dll or ZIP from the pd-upscaler branch. The
+  custom slot is for another RE Engine game. Each slot has its own cache.
+- Import PDPerfPlugin.dll v1.1.2 or its ZIP as re-upscaler-base. Newer versions
+  can report Backend is not loaded. An adjacent x64 nvngx_dlss.dll is optional.
+- Import XeSS and the selected OptiScaler variant separately. Enable XeSS in
+  REFramework TemporalUpscaler with Insert and open OptiScaler with Home.
+  RE Engine starts with frame generation off.
+- The FSR4 bundle cannot supply nvngx_dlss.dll to this route. On Arc, the
+  native NVIDIA DLL can make PureDark fail its NGX probe before XeSS starts.
+
 Offline extractor input hashes come from the frozen extractor's own source table:
 310.8.0.0 -> --profile full, validates/enables Full only.
 310.9.16.0 -> --profile both, validates/enables Full and Small.

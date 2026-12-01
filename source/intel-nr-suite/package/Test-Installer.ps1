@@ -97,9 +97,10 @@ try {
     $frozenIni = Get-Content -Raw -LiteralPath (Join-Path $Baseline 'payload/OptiScaler.ini')
     $spoofingPattern = '(?ms)^\[Spoofing\][^\S\r\n]*\r?\n.*?(?=^\[|\z)'
     $expectedSpoofing = [regex]::Match($frozenIni, $spoofingPattern)
+    $expectedSpoofingAuto = if ($expectedSpoofing.Success) { [regex]::Replace($expectedSpoofing.Value, '(?m)^Dxgi=true(\r?)$', 'Dxgi=auto$1') } else { '' }
     $installedSpoofing = [regex]::Match($nativeIni, $spoofingPattern)
     Check ($nativeIni -match '(?m)^FGInput=dlssg\r?$' -and $expectedSpoofing.Success -and
-        $installedSpoofing.Value -ceq $expectedSpoofing.Value) 'native route keeps dlssg and the exact frozen compatibility section'
+        $installedSpoofing.Value -ceq $expectedSpoofingAuto) 'native route keeps dlssg and uses Dxgi=auto with frozen spoofing identity'
     $null = Run-Install $pkg $a 'remove'
     Check ((File-Snapshot $a) -ceq $before) 'native install/remove restores file bytes and directories'
     $b = Target 'target-b'
@@ -277,7 +278,11 @@ exit $LASTEXITCODE
         $other = [pscustomobject]@{ PNPDeviceID = 'PCI\VEN_8086&DEV_E20B'; ConfigManagerErrorCode = 0 }
         $disabled = [pscustomobject]@{ PNPDeviceID = $supported.PNPDeviceID; ConfigManagerErrorCode = 22 }
         $different = [pscustomobject]@{ PNPDeviceID = 'PCI\VEN_8086&DEV_B0800'; ConfigManagerErrorCode = 0 }
+        $ptlSku2 = [pscustomobject]@{ PNPDeviceID = 'PCI\VEN_8086&DEV_B090&SUBSYS_00018086'; ConfigManagerErrorCode = 0 }
+        $virtualDisp = [pscustomobject]@{ PNPDeviceID = 'ROOT\DISPLAY\0000'; ConfigManagerErrorCode = 0 }
         Check ((Resolve-NrBackendProfile $pkg auto -Adapters @($supported)) -eq 'b390') 'auto selects an enabled exact PCI device'
+        Check ((Resolve-NrBackendProfile $pkg auto -Adapters @($ptlSku2, $virtualDisp)) -eq 'b390' -and
+            (Resolve-NrBackendProfile $pkg auto -Adapters @($supported, $supported, $virtualDisp)) -eq 'b390') 'auto selects b390 for all Panther Lake 0xB0xx SKUs and dual-adapter/virtual-display laptops'
         Check ((Resolve-NrBackendProfile $pkg auto -Adapters @($other)) -eq 'default' -and
             (Resolve-NrBackendProfile $pkg auto -Adapters @()) -eq 'default' -and
             (Resolve-NrBackendProfile $pkg auto -Adapters @($disabled, $different)) -eq 'default' -and
@@ -293,8 +298,11 @@ exit $LASTEXITCODE
         }
         $ptlMap = @{
             'nrvk_bridge.dll' = 'nr-intel/b390/full/nrvk_bridge.dll'
+            'nr-intel/full/nrvk_bridge.dll' = 'nr-intel/b390/full/nrvk_bridge.dll'
             'nr-intel/full/ptl.zebin' = 'nr-intel/b390/full/ptl.zebin'
+            'nr-intel/full/kernels.spv' = 'nr-intel/b390/full/kernels.spv'
             'nr-intel/small/ptl.zebin' = 'nr-intel/b390/small/ptl.zebin'
+            'nr-intel/small/kernels.spv' = 'nr-intel/b390/small/kernels.spv'
             'nr-intel/small/nrvk_bridge.dll' = 'nr-intel/b390/small/nrvk_bridge.dll'
         }
         function Test-DeployedFiles($map) {
@@ -323,8 +331,7 @@ exit $LASTEXITCODE
         $null = Run-Install $pkg $target 'optiscaler' ($argsForBoth + @('-NrBackend', 'b390'))
         $state = Get-Content -Raw -LiteralPath (Join-Path $target 'intel-nr-install.json') | ConvertFrom-Json
         Check ($state.nr_backend -eq 'b390' -and $state.nr_full -and $state.nr_small -and (Test-DeployedFiles $ptlMap) -and
-            -not (Get-ChildItem -LiteralPath (Join-Path $target 'nr-intel') -Recurse -Filter 'bmg.zebin') -and
-            -not (Test-Path -LiteralPath (Join-Path $target 'nr-intel/full/nrvk_bridge.dll'))) 'B390 deploys both PTL modules and bridges without stale BMG files'
+            -not (Get-ChildItem -LiteralPath (Join-Path $target 'nr-intel') -Recurse -Filter 'bmg.zebin')) 'B390 deploys both PTL zebin+spv modules and full/small bridges without stale BMG files'
         foreach ($profile in 'full', 'small') {
             $rel = "nr-intel/$profile"
             Check ((File-Snapshot (Join-Path $target "$rel/manifest")) -ceq (File-Snapshot (Join-Path $pkg "$rel/manifest")) -and
@@ -380,6 +387,132 @@ exit $LASTEXITCODE
         ([IO.File]::ReadAllText((Join-Path $proxyTarget 'dxgi.dll')) -eq 'original proxy')) 'explicit -ProxyDll winmm.dll deploys winmm.dll without overwriting existing dxgi.dll and records state'
     $null = Run-Install $pkg $proxyTarget 'remove'
     Check ((File-Snapshot $proxyTarget) -ceq $beforeProxy) 'winmm.dll proxy remove restores target byte-exactly'
+
+    # Cyberpunk 2077 compatibility & DLL downgrade protection (v0.8.3 fix).
+    $cpTarget = Join-Path $run 'cp2077-target'
+    New-Item -ItemType Directory -Force -Path $cpTarget | Out-Null
+    $cpExe = Join-Path $cpTarget 'Cyberpunk2077.exe'
+    New-Pe $cpExe 64
+    # Place a higher-version PE DLL (System32\kernel32.dll -> 10.0.x > cached libxess 1.1.0.21) as pre-existing libxess.dll
+    # and a pre-existing libxess_fg.dll so installer must preserve newer libxess.dll AND enable FrameGen automatically.
+    $sysDll = Join-Path $env:SystemRoot 'System32\kernel32.dll'
+    Copy-Item -LiteralPath $sysDll -Destination (Join-Path $cpTarget 'libxess.dll')
+    Copy-Item -LiteralPath $sysDll -Destination (Join-Path $cpTarget 'libxess_fg.dll')
+    $origXessHash = (Get-FileHash -LiteralPath (Join-Path $cpTarget 'libxess.dll') -Algorithm SHA256).Hash
+    $origXefgHash = (Get-FileHash -LiteralPath (Join-Path $cpTarget 'libxess_fg.dll') -Algorithm SHA256).Hash
+    $beforeCp = File-Snapshot $cpTarget
+    $cpOut = Run-Install $pkg $cpExe 'optiscaler' @('-OptiScalerVariant', 'official', '-Skip', 'nr-weights,fsr4-xmx,xefg')
+    $cpIni = Get-Content -Raw -LiteralPath (Join-Path $cpTarget 'OptiScaler.ini')
+    Check ($cpIni -match '(?m)^Dxgi=false\r?$' -and $cpIni -match '(?m)^StreamlineSpoofing=true\r?$' -and $cpIni -match '(?m)^FGInput=dlssg\r?$') 'Cyberpunk2077.exe sets Dxgi=false + StreamlineSpoofing=true + FGInput=dlssg'
+    Check ($cpIni -match '(?m)^Enabled=true\r?$') 'existing target libxess_fg.dll auto-enables FrameGen even when -Skip xefg is passed'
+    Check (((Get-FileHash -LiteralPath (Join-Path $cpTarget 'libxess.dll') -Algorithm SHA256).Hash -eq $origXessHash) -and
+        !(Test-Path -LiteralPath (Join-Path $cpTarget 'igxess.dll') -PathType Leaf) -and
+        ($cpOut -match 'Preserving existing libxess\.dll')) 'newer game libxess.dll is never downgraded and older XeSS companion bundle is skipped'
+    $null = Run-Install $pkg $cpExe 'remove'
+    Check (((File-Snapshot $cpTarget) -ceq $beforeCp) -and
+        ((Get-FileHash -LiteralPath (Join-Path $cpTarget 'libxess.dll') -Algorithm SHA256).Hash -eq $origXessHash) -and
+        ((Get-FileHash -LiteralPath (Join-Path $cpTarget 'libxess_fg.dll') -Algorithm SHA256).Hash -eq $origXefgHash)) 'Cyberpunk2077 remove leaves pre-existing game libxess.dll and libxess_fg.dll intact'
+
+    # Death Stranding fg_input=upscaler + AI diagnostic report generation (v0.8.3).
+    $dsTarget = Join-Path $run 'ds-target'
+    New-Item -ItemType Directory -Force -Path $dsTarget | Out-Null
+    $dsExe = Join-Path $dsTarget 'ds.exe'
+    New-Pe $dsExe 64
+    $beforeDs = File-Snapshot $dsTarget
+    $null = Run-Install $pkg $dsExe 'optiscaler' @('-OptiScalerVariant', 'official', '-Skip', 'nr-weights,fsr4-xmx,xefg')
+    $dsIni = Get-Content -Raw -LiteralPath (Join-Path $dsTarget 'OptiScaler.ini')
+    Check ($dsIni -match '(?m)^FGInput=upscaler\r?$' -and (Test-Path -LiteralPath (Join-Path $dsTarget 'winhttp.dll') -PathType Leaf)) 'ds.exe uses winhttp.dll proxy and FGInput=upscaler'
+    $logZip = Join-Path $run 'ds-diag.zip'
+    $logMd = Join-Path $run 'ds-diag.md'
+    $logOut = Run-Install $pkg $dsExe 'logs' @('-LogOutput', $logZip)
+    $aiMdText = if (Test-Path -LiteralPath $logMd -PathType Leaf) { Get-Content -Raw -LiteralPath $logMd -Encoding UTF8 } else { '' }
+    Check ((Test-Path -LiteralPath $logZip -PathType Leaf) -and (Test-Path -LiteralPath $logMd -PathType Leaf) -and
+        ($aiMdText -match '## 1\. 自动体检结论') -and ($aiMdText -match '## 6\. 给 AI 助手的排障决策树') -and ($aiMdText -match 'FGInput=upscaler')) 'logs route emits ZIP and standalone AI diagnostic summary .md with triage and decision tree'
+    $null = Run-Install $pkg $dsExe 'remove'
+    Check ((File-Snapshot $dsTarget) -ceq $beforeDs) 'ds.exe remove restores target byte-exactly'
+
+    # FSR4 Intel-XMX + fsr-original.dll pairing & preservation (v0.8.3).
+    $fsrFixDir = Join-Path $fixtures 'fsr4-xmx'
+    New-Item -ItemType Directory -Force -Path $fsrFixDir | Out-Null
+    $fsrMainFix = Join-Path $fsrFixDir 'amd_fidelityfx_upscaler_dx12.dll'
+    $fsrOrigFix = Join-Path $fsrFixDir 'fsr-original.dll'
+    New-Pe $fsrMainFix 64
+    New-Pe $fsrOrigFix 64
+    $fsrImpJson = Join-Path $run 'fsr-imports.json'
+    @{ 'fsr4-xmx' = $fsrMainFix } | ConvertTo-Json | Set-Content -LiteralPath $fsrImpJson -Encoding UTF8
+    $fsrTarget = Target 'fsr-target' 64
+    $beforeFsr = File-Snapshot $fsrTarget
+    $null = Run-Install $pkg $fsrTarget 'optiscaler' @('-OptiScalerVariant', 'official', '-ImportsJson', $fsrImpJson, '-Skip', 'nr-weights,xefg')
+    Check ((Test-Path -LiteralPath (Join-Path $fsrTarget 'amd_fidelityfx_upscaler_dx12.dll') -PathType Leaf) -and
+        (Test-Path -LiteralPath (Join-Path $fsrTarget 'fsr-original.dll') -PathType Leaf)) 'fsr4-xmx import beside fsr-original.dll caches and deploys both files'
+    $null = Run-Install $pkg $fsrTarget 'remove'
+    Check ((File-Snapshot $fsrTarget) -ceq $beforeFsr) 'fsr4-xmx remove restores target byte-exactly'
+
+    # Standalone XeSS 2.0+ single-file import (clears stale 4-file split companions).
+    $standaloneXessDir = Join-Path $fixtures 'xess-standalone'
+    New-Item -ItemType Directory -Force -Path $standaloneXessDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path $env:SystemRoot 'System32\kernel32.dll') -Destination (Join-Path $standaloneXessDir 'libxess.dll')
+    $xess2Imp = Join-Path $run 'xess2-imports.json'
+    @{ 'xess' = (Join-Path $standaloneXessDir 'libxess.dll') } | ConvertTo-Json | Set-Content -LiteralPath $xess2Imp -Encoding UTF8
+    $xess2Target = Target 'xess2-target' 64
+    $beforeX2 = File-Snapshot $xess2Target
+    $x2Out = Run-Install $pkg $xess2Target 'optiscaler' @('-OptiScalerVariant', 'official', '-ImportsJson', $xess2Imp, '-Skip', 'nr-weights,fsr4-xmx,xefg')
+    Check (($x2Out -match 'Detected standalone XeSS runtime') -and
+        (Test-Path -LiteralPath (Join-Path $xess2Target 'libxess.dll') -PathType Leaf) -and
+        !(Test-Path -LiteralPath (Join-Path $xess2Target 'igxess.dll') -PathType Leaf) -and
+        !(Test-Path -LiteralPath (Join-Path $pkg 'deps\xess\x64\igxess.dll') -PathType Leaf)) 'standalone XeSS 2.0+ single-file libxess.dll imports cleanly and clears stale split files'
+    $null = Run-Install $pkg $xess2Target 'remove'
+    Check ((File-Snapshot $xess2Target) -ceq $beforeX2) 'standalone XeSS remove restores target byte-exactly'
+
+    # Auto-heal broken legacy split libxess.dll (1.1.0.21 missing XeFX.dll) using cached standalone XeSS 2.0+.
+    $healTarget = Target 'xess-heal-target' 64
+    Copy-Item -LiteralPath (Join-Path $Baseline 'payload\libxess.dll') -Destination (Join-Path $healTarget 'libxess.dll')
+    $origBrokenHash = (Get-FileHash -LiteralPath (Join-Path $healTarget 'libxess.dll') -Algorithm SHA256).Hash
+    $beforeHeal = File-Snapshot $healTarget
+    $healOut = Run-Install $pkg $healTarget 'optiscaler' @('-OptiScalerVariant', 'official', '-Skip', 'nr-weights,fsr4-xmx,xefg')
+    Check (($healOut -match 'Auto-healing broken legacy split libxess\.dll') -and
+        ((Get-FileHash -LiteralPath (Join-Path $healTarget 'libxess.dll') -Algorithm SHA256).Hash -ne $origBrokenHash)) 'broken legacy split libxess.dll missing XeFX.dll is auto-healed to cached standalone XeSS'
+    $null = Run-Install $pkg $healTarget 'remove'
+    Check ((File-Snapshot $healTarget) -ceq $beforeHeal) 'auto-healed XeSS remove restores target byte-exactly'
+
+    # Enhanced ASI spoofing default on yysls.exe + hot-switch apply-spoofing tiers.
+    $asiFixDir = Join-Path $fixtures 'asi-fix'
+    New-Item -ItemType Directory -Force -Path $asiFixDir | Out-Null
+    $asiFix = Join-Path $asiFixDir 'AmdSpoofing.asi'
+    New-Pe $asiFix 64
+    $asiImpJson = Join-Path $run 'asi-imports.json'
+    @{ 'amd-spoofing-asi' = $asiFix } | ConvertTo-Json | Set-Content -LiteralPath $asiImpJson -Encoding UTF8
+    $yyTarget = Join-Path $run 'yysls-target'
+    New-Item -ItemType Directory -Force -Path $yyTarget | Out-Null
+    $yyExe = Join-Path $yyTarget 'yysls.exe'
+    New-Pe $yyExe 64
+    $beforeYy = File-Snapshot $yyTarget
+    $null = Run-Install $pkg $yyExe 'optiscaler' @('-OptiScalerVariant', 'official', '-ImportsJson', $asiImpJson, '-Skip', 'nr-weights,fsr4-xmx,xefg,xess')
+    $yyIni = Get-Content -Raw -LiteralPath (Join-Path $yyTarget 'OptiScaler.ini')
+    $yyState = Get-Content -Raw -LiteralPath (Join-Path $yyTarget 'intel-nr-install.json') | ConvertFrom-Json
+    Check ((Test-Path -LiteralPath (Join-Path $yyTarget 'plugins\AmdSpoofing.asi') -PathType Leaf) -and
+        ($yyIni -match '(?m)^Dxgi=false\r?$') -and ($yyIni -match '(?m)^Registry=true\r?$') -and ($yyIni -match '(?m)^User32=true\r?$') -and
+        ($yyIni -match '(?m)^TargetVendorId=0x8086\r?$') -and ($yyIni -match '(?m)^LoadAsiPlugins=true\r?$') -and
+        ($yyState.spoofing_mode -eq 'enhanced-asi') -and $yyState.amd_spoofing_asi) 'yysls.exe auto-enables Enhanced ASI spoofing with plugins/AmdSpoofing.asi when cached'
+    $null = Run-Install $pkg $yyExe 'apply-spoofing' @('-SpoofingMode', 'sl-only')
+    $yyIniSl = Get-Content -Raw -LiteralPath (Join-Path $yyTarget 'OptiScaler.ini')
+    Check (($yyIniSl -match '(?m)^Dxgi=false\r?$') -and ($yyIniSl -match '(?m)^StreamlineSpoofing=true\r?$') -and
+        ($yyIniSl -match '(?m)^Registry=false\r?$') -and !(Test-Path -LiteralPath (Join-Path $yyTarget 'plugins\AmdSpoofing.asi') -PathType Leaf)) 'apply-spoofing sl-only hot-switches INI and removes AmdSpoofing.asi without reinstall'
+    $null = Run-Install $pkg $yyExe 'apply-spoofing' @('-SpoofingMode', 'off')
+    $yyIniOff = Get-Content -Raw -LiteralPath (Join-Path $yyTarget 'OptiScaler.ini')
+    Check (($yyIniOff -match '(?m)^Dxgi=false\r?$') -and ($yyIniOff -match '(?m)^StreamlineSpoofing=false\r?$')) 'apply-spoofing off disables DXGI and Streamline spoofing'
+    $null = Run-Install $pkg $yyExe 'apply-spoofing' @('-SpoofingMode', 'enhanced-asi')
+    Check (Test-Path -LiteralPath (Join-Path $yyTarget 'plugins\AmdSpoofing.asi') -PathType Leaf) 'apply-spoofing enhanced-asi restores plugins/AmdSpoofing.asi'
+    $null = Run-Install $pkg $yyExe 'remove'
+    Check ((File-Snapshot $yyTarget) -ceq $beforeYy) 'yysls.exe remove restores target byte-exactly'
+
+    # Offline cover-art resolution check (Steam librarycache 600x900 poster).
+    $mockSteam = Join-Path $run 'mock-steam'
+    $mockCover = Join-Path $mockSteam 'appcache\librarycache\1091500_library_600x900.jpg'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $mockCover) | Out-Null
+    [IO.File]::WriteAllText($mockCover, 'mock cover jpg')
+    $resolvedCover = Resolve-GameCoverArt -Source 'Steam' -GameRoot $run -ExeDir $run -SteamRoot $mockSteam -SteamAppId '1091500'
+    Check ($resolvedCover -eq $mockCover) 'offline cover-art scanner resolves Steam librarycache 600x900 poster'
 
     $result = @{ checks = $checks; count = $checks.Count; status = 'pass'; root = $run; limitations = @('Interactive variant answers were scripted. File-dialog and UAC interaction were not automated.', 'TEMP fallback exercised an exact cache-write failure and an OS write-denied cache ACL; the ACL was restored afterward.', 'PE/shader fixtures are parser/copy inputs only and were never loaded or run. They do not verify OptiScaler or shader behavior.', 'DX9 used the existing vk-registry skip; no registry changes. No GPU, game, capture or model inference was run.') }
     $result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $run 'RESULT.json') -Encoding UTF8

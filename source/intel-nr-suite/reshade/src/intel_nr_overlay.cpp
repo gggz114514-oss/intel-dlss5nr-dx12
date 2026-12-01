@@ -162,6 +162,8 @@ bool WaitFenceCpu(ID3D12Fence* fence, UINT64 val, DWORD timeoutMs, HANDLE reusab
         return true;
     if (fence->GetCompletedValue() >= val)
         return true;
+    if (timeoutMs == 0)
+        return false;
     HANDLE ev = reusableEv ? reusableEv : CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (!ev)
         return false;
@@ -186,10 +188,13 @@ struct ConfigState
     bool flipMvX = false;
     bool flipMvY = false;
     bool syncBackpressure = true;
+    bool reFrameworkFeed = false;
     bool fallbackFeed = true;
     bool flatDepth = false;
     bool feedPreUi = false;
     bool feedMask = true;
+    bool feedMv = true;
+    bool nativePresenter = false;
     float mvScaleX = 1.0f;
     float mvScaleY = 1.0f;
     int nrModel = 0;         // 0=Full, 1=Small
@@ -215,6 +220,7 @@ struct SlotRing
     ComPtr<ID3D12Resource> sharedDepth;
     ComPtr<ID3D12Resource> sharedPreUi;
     ComPtr<ID3D12Resource> sharedMask;
+    ComPtr<ID3D12Resource> reInputs[3];
     HANDLE hSharedColor = nullptr;
     HANDLE hSharedMv = nullptr;
     HANDLE hSharedDepth = nullptr;
@@ -233,6 +239,7 @@ struct SlotRing
         sharedMv.Reset();
         sharedDepth.Reset();
         sharedPreUi.Reset(); sharedMask.Reset();
+        for (auto& input : reInputs) input.Reset();
         heap.Reset();
         list.Reset();
         alloc.Reset();
@@ -243,12 +250,14 @@ struct SlotRing
 struct AddonState
 {
     HMODULE selfModule = nullptr;
+    bool reNative = false;
     std::mutex mu;
     ConfigState cfg {};
     bool cfgLoaded = false;
     reshade::api::effect_runtime* activeRuntime = nullptr;
 
     reshade::api::effect_technique dlss5Tech { 0 };
+    reshade::api::effect_technique vortTech { 0 };
     reshade::api::effect_texture_variable mvVar { 0 };
     reshade::api::effect_texture_variable depthVar { 0 };
     reshade::api::effect_texture_variable preUiVar { 0 }, maskVar { 0 };
@@ -331,6 +340,14 @@ struct AddonState
 
 AddonState g_st;
 
+void LogFeeder(reshade::log::level level, const char* message)
+{
+    if (g_st.reNative)
+        OutputDebugStringA(message);
+    else
+        reshade::log::message(level, message);
+}
+
 void LoadConfig(reshade::api::effect_runtime* runtime)
 {
     if (g_st.cfgLoaded)
@@ -350,6 +367,9 @@ void LoadConfig(reshade::api::effect_runtime* runtime)
     reshade::get_config_value(runtime, kCfgSection, "FlatDepth", g_st.cfg.flatDepth);
     reshade::get_config_value(runtime, kCfgSection, "FeedPreUi", g_st.cfg.feedPreUi);
     reshade::get_config_value(runtime, kCfgSection, "FeedMask", g_st.cfg.feedMask);
+    reshade::get_config_value(runtime, kCfgSection, "FeedMv", g_st.cfg.feedMv);
+    reshade::get_config_value(runtime, kCfgSection, "NativePresenter", g_st.cfg.nativePresenter);
+    reshade::get_config_value(runtime, kCfgSection, "ReFrameworkFeed", g_st.cfg.reFrameworkFeed);
     reshade::get_config_value(runtime, kCfgSection, "MvScaleX", g_st.cfg.mvScaleX);
     reshade::get_config_value(runtime, kCfgSection, "MvScaleY", g_st.cfg.mvScaleY);
     reshade::get_config_value(runtime, kCfgSection, "NrModel", g_st.cfg.nrModel);
@@ -412,7 +432,8 @@ bool EnsureIpcAndEvent(reshade::api::device* dev, HWND hwnd)
         g_st.ipc->magic = ovl::kOverlayIpcMagic;
         g_st.ipc->version = ovl::kOverlayIpcVersion;
         g_st.ipc->gamePid = pid;
-        std::snprintf(g_st.ipc->statusText, sizeof(g_st.ipc->statusText), "Waiting for OptiHost...");
+        std::snprintf(g_st.ipc->statusText, sizeof(g_st.ipc->statusText), "Waiting for %s...",
+                      g_st.cfg.nativePresenter ? "Intel NR Presenter" : "OptiHost");
     }
     if (!g_st.hFrameEvent)
     {
@@ -452,12 +473,18 @@ void EnsurePresenterLaunched()
     if (!g_st.selfModule || GetModuleFileNameW(g_st.selfModule, modPath, MAX_PATH) == 0)
         return;
     const auto dir = std::filesystem::path(modPath).parent_path() / L"Intel-NR-Suite";
-    std::filesystem::path exePath = dir / L"OptiHost.exe";
+    const auto nativePath = dir / L"intel_nr_presenter.exe";
+    const auto optiPath = dir / L"OptiHost.exe";
+    const bool useNative = g_st.cfg.nativePresenter || (!std::filesystem::exists(optiPath) && std::filesystem::exists(nativePath));
+    std::filesystem::path exePath = useNative ? nativePath : optiPath;
+    const char* exeLabel = useNative ? "intel_nr_presenter.exe" : "OptiHost.exe";
     if (!std::filesystem::exists(exePath))
     {
-        reshade::log::message(reshade::log::level::error, "OptiHost.exe not found in the installed Intel-NR-Suite directory.");
+        LogFeeder(reshade::log::level::error,
+                              useNative ? "intel_nr_presenter.exe not found in the installed Intel-NR-Suite directory."
+                                        : "OptiHost.exe not found in the installed Intel-NR-Suite directory.");
         if (g_st.ipc)
-            std::snprintf(g_st.ipc->statusText, sizeof(g_st.ipc->statusText), "OptiHost.exe missing");
+            std::snprintf(g_st.ipc->statusText, sizeof(g_st.ipc->statusText), "%s missing", exeLabel);
         return;
     }
 
@@ -472,11 +499,14 @@ void EnsurePresenterLaunched()
     {
         CloseHandle(pi.hThread);
         g_st.hPresenterProcess = pi.hProcess;
-        reshade::log::message(reshade::log::level::info, "Launched OptiHost.exe.");
+        LogFeeder(reshade::log::level::info,
+                              useNative ? "Launched intel_nr_presenter.exe (pure native NR+XeFG)."
+                                        : "Launched OptiHost.exe.");
     }
     else
     {
-        reshade::log::message(reshade::log::level::error, "Failed to launch OptiHost.exe.");
+        LogFeeder(reshade::log::level::error,
+                              useNative ? "Failed to launch intel_nr_presenter.exe." : "Failed to launch OptiHost.exe.");
         if (g_st.ipc)
             std::snprintf(g_st.ipc->statusText, sizeof(g_st.ipc->statusText), "presenter launch failed");
     }
@@ -494,7 +524,7 @@ bool EnsureGuidePipeline(ID3D12Device* dev)
     auto serializeFn = GetD3D12SerializeRootSig();
     if (!compileFn || !serializeFn)
     {
-        reshade::log::message(reshade::log::level::error, "System32 d3dcompiler_47.dll / d3d12.dll unavailable.");
+        LogFeeder(reshade::log::level::error, "System32 d3dcompiler_47.dll / d3d12.dll unavailable.");
         return false;
     }
 
@@ -502,7 +532,7 @@ bool EnsureGuidePipeline(ID3D12Device* dev)
     if (FAILED(compileFn(kGuidePrepareHlsl, std::strlen(kGuidePrepareHlsl), "GuidePrepare.hlsl", nullptr, nullptr,
                          "main", "cs_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &csBlob, &errBlob)))
     {
-        reshade::log::message(reshade::log::level::error, "GuidePrepare.hlsl compile failed.");
+        LogFeeder(reshade::log::level::error, "GuidePrepare.hlsl compile failed.");
         return false;
     }
 
@@ -647,6 +677,9 @@ void RefreshHandles(reshade::api::effect_runtime* runtime)
     g_st.dlss5Tech = runtime->find_technique("DLSS5_Feed.fx", "DLSS5_Feed");
     if (g_st.dlss5Tech == 0)
         g_st.dlss5Tech = runtime->find_technique(nullptr, "DLSS5_Feed");
+    g_st.vortTech = runtime->find_technique("vort_Motion.fx", "vort_MotionEffects");
+    if (g_st.vortTech == 0)
+        g_st.vortTech = runtime->find_technique(nullptr, "vort_MotionEffects");
     g_st.mvVar = runtime->find_texture_variable(nullptr, "DLSS5_MV");
     g_st.depthVar = runtime->find_texture_variable(nullptr, "DLSS5_Depth");
     g_st.preUiVar = runtime->find_texture_variable(nullptr, "IntelNR_PreUiColor");
@@ -654,8 +687,14 @@ void RefreshHandles(reshade::api::effect_runtime* runtime)
     g_st.depthAvailableVar = runtime->find_uniform_variable(nullptr, "DLSS5_DepthAvailable");
 }
 
+bool BackpressureEnabled()
+{
+    const auto setting = g_st.ipc->reserved1;
+    return setting == 0 ? g_st.cfg.syncBackpressure : setting == 2;
+}
+
 void CommitFrameMetadata(uint64_t nextSeq, uint32_t slotIdx, bool hasMv, bool hasDepth, bool hasPreUi, bool hasMask,
-                         bool flipInBytes = true)
+                         bool flipInBytes = true, float jitterX = 0.0f, float jitterY = 0.0f)
 {
     const bool flatDepth = !hasDepth;
     const auto nowTp = std::chrono::steady_clock::now();
@@ -680,16 +719,20 @@ void CommitFrameMetadata(uint64_t nextSeq, uint32_t slotIdx, bool hasMv, bool ha
     if (g_st.resetNext.exchange(false)) flags |= ovl::OVL_FLAG_RESET_HISTORY;
     if (g_st.cfg.flipMvX) flags |= ovl::OVL_FLAG_FLIP_MV_X;
     if (g_st.cfg.flipMvY) flags |= ovl::OVL_FLAG_FLIP_MV_Y;
-    if (g_st.cfg.syncBackpressure) flags |= ovl::OVL_FLAG_SYNC_BACKPRESSURE;
+    if (BackpressureEnabled()) flags |= ovl::OVL_FLAG_SYNC_BACKPRESSURE;
     if (g_st.cfg.splitCompare) flags |= ovl::OVL_FLAG_SPLIT_COMPARE;
     if (g_st.cfg.enableStabilizer) flags |= ovl::OVL_FLAG_ENABLE_STABILIZER;
     if (g_st.cfg.enableHud) flags |= ovl::OVL_FLAG_ENABLE_HUD;
+    if (g_st.reNative || g_st.cfg.reFrameworkFeed) flags |= ovl::OVL_FLAG_RE_NATIVE;
+    if (g_st.cfg.reFrameworkFeed) flags |= ovl::OVL_FLAG_RE_VIA_RESHADE;
 
     auto* ipc = g_st.ipc;
     InterlockedIncrement(reinterpret_cast<volatile long*>(&ipc->reserved0));
     ipc->slotIndex = slotIdx;
     ipc->flags = flags;
     ipc->frameTimeMs = dtMs;
+    ipc->jitterX = jitterX;
+    ipc->jitterY = jitterY;
     ipc->mvScaleX = g_st.cfg.mvScaleX * (!flipInBytes && g_st.cfg.flipMvX ? -1.0f : 1.0f);
     ipc->mvScaleY = g_st.cfg.mvScaleY * (!flipInBytes && g_st.cfg.flipMvY ? -1.0f : 1.0f);
     ipc->nrModel = g_st.cfg.nrModel ? 1u : 0u;
@@ -723,7 +766,90 @@ bool HasSourceDepth(reshade::api::effect_runtime* runtime)
     return available;
 }
 
-void PublishFrame(reshade::api::effect_runtime* runtime, bool hasShaderGuides)
+void RecordGuides(ID3D12Device* d3dDev, SlotRing& slot, ID3D12Resource* mvRes, ID3D12Resource* depthRes,
+                  uint32_t width, uint32_t height, bool nativeInputs = false)
+{
+    const UINT inc = d3dDev->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    auto cpuH = [&](UINT i)
+    {
+        auto h = slot.heap->GetCPUDescriptorHandleForHeapStart();
+        h.ptr += SIZE_T(i) * inc;
+        return h;
+    };
+
+    D3D12_SHADER_RESOURCE_VIEW_DESC mvSrvDesc {};
+    mvSrvDesc.Format = mvRes ? mvRes->GetDesc().Format : DXGI_FORMAT_R16G16_FLOAT;
+    mvSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    mvSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    mvSrvDesc.Texture2D.MipLevels = 1;
+    d3dDev->CreateShaderResourceView(mvRes, &mvSrvDesc, cpuH(0));
+
+    D3D12_SHADER_RESOURCE_VIEW_DESC depthSrvDesc {};
+    depthSrvDesc.Format = depthRes ? NormalizeDepthSrvFormat(depthRes->GetDesc().Format) : DXGI_FORMAT_R32_FLOAT;
+    depthSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    depthSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    depthSrvDesc.Texture2D.MipLevels = 1;
+    d3dDev->CreateShaderResourceView(depthRes, &depthSrvDesc, cpuH(1));
+
+    D3D12_UNORDERED_ACCESS_VIEW_DESC mvUavDesc {};
+    mvUavDesc.Format = DXGI_FORMAT_R16G16_FLOAT;
+    mvUavDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+    d3dDev->CreateUnorderedAccessView(slot.sharedMv.Get(), nullptr, &mvUavDesc, cpuH(2));
+
+    D3D12_UNORDERED_ACCESS_VIEW_DESC depthUavDesc {};
+    depthUavDesc.Format = DXGI_FORMAT_R32_FLOAT;
+    depthUavDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
+    d3dDev->CreateUnorderedAccessView(slot.sharedDepth.Get(), nullptr, &depthUavDesc, cpuH(3));
+
+    const bool hasMv = mvRes != nullptr;
+    const bool hasDepth = depthRes != nullptr;
+    const bool flatDepth = !hasDepth;
+
+    if (hasMv && !nativeInputs)
+        Barrier(slot.list.Get(), mvRes, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
+                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    if (hasDepth && !nativeInputs)
+        Barrier(slot.list.Get(), depthRes, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
+                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+
+    Barrier(slot.list.Get(), slot.sharedMv.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    Barrier(slot.list.Get(), slot.sharedDepth.Get(), D3D12_RESOURCE_STATE_COMMON,
+            D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+
+    ID3D12DescriptorHeap* heaps[] = { slot.heap.Get() };
+    slot.list->SetDescriptorHeaps(1, heaps);
+    slot.list->SetComputeRootSignature(g_st.guideRoot.Get());
+    auto gpuBase = slot.heap->GetGPUDescriptorHandleForHeapStart();
+    slot.list->SetComputeRootDescriptorTable(0, gpuBase);
+    gpuBase.ptr += 2 * UINT64(inc);
+    slot.list->SetComputeRootDescriptorTable(1, gpuBase);
+    const uint32_t gConsts[8] = {
+        width,
+        height,
+        hasMv ? 1u : 0u,
+        hasDepth ? 1u : 0u,
+        flatDepth ? 1u : 0u,
+        g_st.cfg.flipMvX ? 1u : 0u,
+        g_st.cfg.flipMvY ? 1u : 0u,
+        0u,
+    };
+    slot.list->SetComputeRoot32BitConstants(2, 8, gConsts, 0);
+    slot.list->SetPipelineState(g_st.guidePso.Get());
+    slot.list->Dispatch((width + 7) / 8, (height + 7) / 8, 1);
+
+    Barrier(slot.list.Get(), slot.sharedMv.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
+    Barrier(slot.list.Get(), slot.sharedDepth.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+            D3D12_RESOURCE_STATE_COMMON);
+
+    if (hasMv && !nativeInputs)
+        Barrier(slot.list.Get(), mvRes, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+    if (hasDepth && !nativeInputs)
+        Barrier(slot.list.Get(), depthRes, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+}
+
+void PublishFrame(reshade::api::effect_runtime* runtime, bool hasShaderGuides, bool wantMv)
 {
     if (!runtime || !runtime->get_hwnd())
         return;
@@ -747,7 +873,7 @@ void PublishFrame(reshade::api::effect_runtime* runtime, bool hasShaderGuides)
         cross_feed::Guides guides{};
         if (hasShaderGuides)
         {
-            guides.motion = GetTextureResource(runtime, g_st.mvVar);
+            if (wantMv) guides.motion = GetTextureResource(runtime, g_st.mvVar);
             if (HasSourceDepth(runtime)) guides.depth = GetTextureResource(runtime, g_st.depthVar);
             if (g_st.cfg.feedPreUi) guides.preUi = GetTextureResource(runtime, g_st.preUiVar);
             if (g_st.cfg.feedMask) guides.mask = GetTextureResource(runtime, g_st.maskVar);
@@ -791,7 +917,7 @@ void PublishFrame(reshade::api::effect_runtime* runtime, bool hasShaderGuides)
     ID3D12Resource* maskRes = nullptr;
     if (hasShaderGuides)
     {
-        if (g_st.mvVar != 0)
+        if (wantMv && g_st.mvVar != 0)
         {
             reshade::api::resource_view mvSrv { 0 };
             runtime->get_texture_binding(g_st.mvVar, &mvSrv, nullptr);
@@ -829,8 +955,9 @@ void PublishFrame(reshade::api::effect_runtime* runtime, bool hasShaderGuides)
 
     if (slot.submittedSeq > 0)
     {
-        if (!WaitFenceCpu(g_st.presenterDoneFence.Get(), slot.submittedSeq, 1, g_st.waitEvent) ||
-            !WaitFenceCpu(g_st.gameDoneFence.Get(), slot.submittedSeq, 1, g_st.waitEvent))
+        const DWORD waitMs = BackpressureEnabled() ? 100u : 0u;
+        if (!WaitFenceCpu(g_st.presenterDoneFence.Get(), slot.submittedSeq, waitMs, g_st.waitEvent) ||
+            !WaitFenceCpu(g_st.gameDoneFence.Get(), slot.submittedSeq, waitMs, g_st.waitEvent))
             return;
     }
 
@@ -839,84 +966,7 @@ void PublishFrame(reshade::api::effect_runtime* runtime, bool hasShaderGuides)
     if (FAILED(slot.alloc->Reset()) || FAILED(slot.list->Reset(slot.alloc.Get(), nullptr)))
         return;
 
-    const UINT inc = d3dDev->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-    auto cpuH = [&](UINT i)
-    {
-        auto h = slot.heap->GetCPUDescriptorHandleForHeapStart();
-        h.ptr += SIZE_T(i) * inc;
-        return h;
-    };
-
-    D3D12_SHADER_RESOURCE_VIEW_DESC mvSrvDesc {};
-    mvSrvDesc.Format = mvRes ? mvRes->GetDesc().Format : DXGI_FORMAT_R16G16_FLOAT;
-    mvSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-    mvSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-    mvSrvDesc.Texture2D.MipLevels = 1;
-    d3dDev->CreateShaderResourceView(mvRes, &mvSrvDesc, cpuH(0));
-
-    D3D12_SHADER_RESOURCE_VIEW_DESC depthSrvDesc {};
-    depthSrvDesc.Format = depthRes ? NormalizeDepthSrvFormat(depthRes->GetDesc().Format) : DXGI_FORMAT_R32_FLOAT;
-    depthSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-    depthSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-    depthSrvDesc.Texture2D.MipLevels = 1;
-    d3dDev->CreateShaderResourceView(depthRes, &depthSrvDesc, cpuH(1));
-
-    D3D12_UNORDERED_ACCESS_VIEW_DESC mvUavDesc {};
-    mvUavDesc.Format = DXGI_FORMAT_R16G16_FLOAT;
-    mvUavDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
-    d3dDev->CreateUnorderedAccessView(slot.sharedMv.Get(), nullptr, &mvUavDesc, cpuH(2));
-
-    D3D12_UNORDERED_ACCESS_VIEW_DESC depthUavDesc {};
-    depthUavDesc.Format = DXGI_FORMAT_R32_FLOAT;
-    depthUavDesc.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2D;
-    d3dDev->CreateUnorderedAccessView(slot.sharedDepth.Get(), nullptr, &depthUavDesc, cpuH(3));
-
-    const bool hasMv = mvRes != nullptr;
-    const bool hasDepth = depthRes != nullptr;
-    const bool flatDepth = !hasDepth;
-
-    if (hasMv)
-        Barrier(slot.list.Get(), mvRes, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
-                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    if (hasDepth)
-        Barrier(slot.list.Get(), depthRes, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
-                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-
-    Barrier(slot.list.Get(), slot.sharedMv.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-    Barrier(slot.list.Get(), slot.sharedDepth.Get(), D3D12_RESOURCE_STATE_COMMON,
-            D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-
-    ID3D12DescriptorHeap* heaps[] = { slot.heap.Get() };
-    slot.list->SetDescriptorHeaps(1, heaps);
-    slot.list->SetComputeRootSignature(g_st.guideRoot.Get());
-    auto gpuBase = slot.heap->GetGPUDescriptorHandleForHeapStart();
-    slot.list->SetComputeRootDescriptorTable(0, gpuBase);
-    gpuBase.ptr += 2 * UINT64(inc);
-    slot.list->SetComputeRootDescriptorTable(1, gpuBase);
-    const uint32_t gConsts[8] = {
-        static_cast<uint32_t>(bbDesc.Width),
-        bbDesc.Height,
-        hasMv ? 1u : 0u,
-        hasDepth ? 1u : 0u,
-        flatDepth ? 1u : 0u,
-        g_st.cfg.flipMvX ? 1u : 0u,
-        g_st.cfg.flipMvY ? 1u : 0u,
-        0u,
-    };
-    slot.list->SetComputeRoot32BitConstants(2, 8, gConsts, 0);
-    slot.list->SetPipelineState(g_st.guidePso.Get());
-    slot.list->Dispatch((static_cast<uint32_t>(bbDesc.Width) + 7) / 8, (bbDesc.Height + 7) / 8, 1);
-
-    Barrier(slot.list.Get(), slot.sharedMv.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
-    Barrier(slot.list.Get(), slot.sharedDepth.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
-            D3D12_RESOURCE_STATE_COMMON);
-
-    if (hasMv)
-        Barrier(slot.list.Get(), mvRes, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
-                D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
-    if (hasDepth)
-        Barrier(slot.list.Get(), depthRes, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
-                D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+    RecordGuides(d3dDev, slot, mvRes, depthRes, static_cast<uint32_t>(bbDesc.Width), bbDesc.Height);
 
     // Copy ReShade backbuffer -> sharedColor[slot], returning both resources to their baseline states
     Barrier(slot.list.Get(), backbuffer, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -945,7 +995,7 @@ void PublishFrame(reshade::api::effect_runtime* runtime, bool hasShaderGuides)
     g_st.frameSeq = nextSeq;
     slot.submittedSeq = nextSeq;
 
-    CommitFrameMetadata(nextSeq, slotIdx, hasMv, hasDepth, preUiRes != nullptr, maskRes != nullptr);
+    CommitFrameMetadata(nextSeq, slotIdx, mvRes != nullptr, depthRes != nullptr, preUiRes != nullptr, maskRes != nullptr);
 }
 
 void OnInitSwapchain(reshade::api::swapchain* swapchain, bool)
@@ -959,11 +1009,23 @@ void OnInitSwapchain(reshade::api::swapchain* swapchain, bool)
 
 void OnDestroyRuntime(reshade::api::effect_runtime* runtime)
 {
-    if (runtime == g_st.activeRuntime)
     {
-        g_st.ShutdownAll();
+        std::lock_guard lock(g_st.mu);
+        if (runtime != g_st.activeRuntime)
+            return;
         g_st.activeRuntime = nullptr;
+        if (g_st.cfg.nativePresenter)
+        {
+            // Runtime recreation can accompany a fullscreen or backbuffer transition.
+            // Keep the Presenter and IPC alive while the new producer imports are prepared.
+            g_st.ReleaseDevice();
+            cross_feed::Shutdown();
+            g_st.sawDlss5Tech = false;
+            g_st.resetNext.store(true);
+            return;
+        }
     }
+    g_st.ShutdownAll();
 }
 
 void OnReloadedEffects(reshade::api::effect_runtime* runtime)
@@ -974,6 +1036,18 @@ void OnReloadedEffects(reshade::api::effect_runtime* runtime)
     LoadConfig(runtime);
     RefreshHandles(runtime);
 }
+
+#ifdef _WIN64
+void OnInitReRuntime(reshade::api::effect_runtime* runtime)
+{
+    if (!runtime || !runtime->get_hwnd() || runtime->get_device()->get_api() != reshade::api::device_api::d3d12)
+        return;
+    std::lock_guard lock(g_st.mu);
+    LoadConfig(runtime);
+    if (g_st.cfg.reFrameworkFeed)
+        g_st.activeRuntime = runtime;
+}
+#endif
 
 void OnRenderTechnique(reshade::api::effect_runtime* runtime, reshade::api::effect_technique technique,
                        reshade::api::command_list*, reshade::api::resource_view, reshade::api::resource_view)
@@ -992,17 +1066,38 @@ void OnFinishEffects(reshade::api::effect_runtime* runtime, reshade::api::comman
         return;
     bool hasGuides = false;
     bool fallback = false;
+    bool wantMv = false;
     {
         std::lock_guard lock(g_st.mu);
         hasGuides = g_st.sawDlss5Tech;
         g_st.sawDlss5Tech = false;
         LoadConfig(runtime);
+        if (g_st.cfg.reFrameworkFeed)
+            return; // The RE callback supplies the original frame, not the ReShade backbuffer.
         fallback = g_st.cfg.fallbackFeed;
+        const auto flowMode = g_st.ipc ? g_st.ipc->reserved2 : 0u;
+        const bool vortActive = g_st.vortTech != 0 && runtime->get_technique_state(g_st.vortTech);
+        if (flowMode == 2 || flowMode == 4)
+        {
+            if (vortActive)
+                runtime->set_technique_state(g_st.vortTech, false);
+        }
+        else if (flowMode == 3)
+        {
+            if (g_st.vortTech != 0 && !vortActive)
+                runtime->set_technique_state(g_st.vortTech, true);
+            if (g_st.dlss5Tech != 0 && !runtime->get_technique_state(g_st.dlss5Tech))
+                runtime->set_technique_state(g_st.dlss5Tech, true);
+            // The techniques enabled here first produce guides in the next effect pass.
+            wantMv = vortActive;
+        }
+        else
+        {
+            wantMv = g_st.cfg.feedMv && (g_st.vortTech == 0 || vortActive);
+        }
     }
-    if (hasGuides)
-        PublishFrame(runtime, true);
-    else if (fallback)
-        PublishFrame(runtime, false);
+    if (hasGuides || fallback)
+        PublishFrame(runtime, hasGuides, wantMv);
 }
 
 void OnDrawOverlay(reshade::api::effect_runtime* runtime)
@@ -1023,9 +1118,12 @@ void OnDrawOverlay(reshade::api::effect_runtime* runtime)
     if (g_st.ipc)
     {
         const ULONGLONG nowTick = GetTickCount64();
-        const ULONGLONG aliveTick = static_cast<ULONGLONG>(g_st.ipc->presenterAliveTick);
-        const bool alive = g_st.ipc->presenterPid != 0 && (nowTick - aliveTick) < 2000;
-        ImGui::Text("OptiHost: %s (PID %u) | Overlay: %s",
+        const ULONGLONG aliveTick = static_cast<ULONGLONG>(
+            InterlockedCompareExchange64(&g_st.ipc->presenterAliveTick, 0, 0));
+        const bool alive = g_st.ipc->presenterPid != 0 && aliveTick != 0 &&
+                           (nowTick <= aliveTick || (nowTick - aliveTick) < 2000);
+        ImGui::Text("%s: %s (PID %u) | Overlay: %s",
+                    g_st.cfg.nativePresenter ? "Intel NR Presenter" : "OptiHost",
                     alive ? "Connected" : "Waiting/Disconnected", g_st.ipc->presenterPid,
                     g_st.ipc->overlayVisible ? "VISIBLE" : "HIDDEN");
         ImGui::Text("Status: %s", g_st.ipc->statusText);
@@ -1045,6 +1143,11 @@ void OnDrawOverlay(reshade::api::effect_runtime* runtime)
     }
 
     ImGui::Separator();
+    if (g_st.cfg.reFrameworkFeed)
+    {
+        ImGui::TextDisabled("REFramework source: scene color, native motion vectors, depth and jitter.");
+        return;
+    }
     ImGui::TextColored(ImVec4(0.45f, 0.90f, 1.00f, 1.0f),
                        "Press [Insert] in-game to open the unified Intel NR + XeFG Control Panel.");
     ImGui::TextDisabled("[Insert] opens OptiScaler in OptiHost; [Home] opens ReShade.");
@@ -1056,18 +1159,30 @@ void OnDrawOverlay(reshade::api::effect_runtime* runtime)
 }
 } // namespace
 
+#ifdef _WIN64
+#include "re_engine_feeder.inc"
+#endif
+
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD fdwReason, LPVOID)
 {
     switch (fdwReason)
     {
     case DLL_PROCESS_ATTACH:
     {
+#ifdef _WIN64
+        g_st.reNative = IsReEngineModule(hModule);
+        if (g_st.reNative)
+        {
+            g_st.selfModule = hModule;
+            return TRUE;
+        }
+#endif
         wchar_t hostPath[MAX_PATH] {};
         if (GetModuleFileNameW(nullptr, hostPath, MAX_PATH) > 0)
         {
             const wchar_t* fname = std::wcsrchr(hostPath, L'\\');
             fname = fname ? (fname + 1) : hostPath;
-            if (_wcsicmp(fname, L"OptiHost.exe") == 0)
+            if (_wcsicmp(fname, L"OptiHost.exe") == 0 || _wcsicmp(fname, L"intel_nr_presenter.exe") == 0)
                 return FALSE;
         }
         g_st.selfModule = hModule;
@@ -1075,6 +1190,9 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD fdwReason, LPVOID)
             return FALSE;
         cross_feed::InstallVulkanWatch();
         reshade::register_event<reshade::addon_event::init_swapchain>(&OnInitSwapchain);
+#ifdef _WIN64
+        reshade::register_event<reshade::addon_event::init_effect_runtime>(&OnInitReRuntime);
+#endif
         reshade::register_event<reshade::addon_event::reshade_reloaded_effects>(&OnReloadedEffects);
         reshade::register_event<reshade::addon_event::reshade_render_technique>(&OnRenderTechnique);
         reshade::register_event<reshade::addon_event::reshade_finish_effects>(&OnFinishEffects);
@@ -1083,6 +1201,14 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD fdwReason, LPVOID)
         break;
     }
     case DLL_PROCESS_DETACH:
+        if (g_st.reNative)
+        {
+            if (g_st.ipc)
+                InterlockedExchange(reinterpret_cast<volatile long*>(&g_st.ipc->shutdownRequested), 1);
+            if (g_st.hFrameEvent)
+                SetEvent(g_st.hFrameEvent);
+            break;
+        }
         reshade::unregister_addon(hModule);
         g_st.ShutdownAll();
         cross_feed::UninstallVulkanWatch();

@@ -1,4 +1,4 @@
-{
+﻿{
   "schema": 1,
   "docs": {
     "optiscaler_wiki": "https://github.com/optiscaler/OptiScaler/wiki",
@@ -101,20 +101,98 @@
   ],
   "special_rules": [
     {
+      "exe": "Cyberpunk2077.exe",
+      "route": "optiscaler",
+      "proxy": "dxgi.dll",
+      "dxgi_spoofing": "false",
+      "fg_input": "dlssg",
+      "note": "Cyberpunk 2077 需 Dxgi=false + StreamlineSpoofing=true，避免与 XeFG/XeLL 冲突导致 DEP 崩溃（安装器已自动设置）"
+    },
+    {
+      "exe": "yysls.exe",
+      "route": "optiscaler",
+      "proxy": "dxgi.dll",
+      "dxgi_spoofing": "false",
+      "fg_input": "dlssg",
+      "asi_registry": true,
+      "asi_user32": true,
+      "asi_target_vendor": "0x8086",
+      "note": "燕云十六声国服：推荐 ASI 增强伪装 (AmdSpoofing.asi + Registry/User32 + Dxgi=false)"
+    },
+    {
+      "exe": "wwm.exe",
+      "route": "optiscaler",
+      "proxy": "dxgi.dll",
+      "dxgi_spoofing": "false",
+      "fg_input": "dlssg",
+      "asi_registry": true,
+      "asi_user32": true,
+      "asi_target_vendor": "0x8086",
+      "note": "燕云十六声国际服：推荐 ASI 增强伪装 (AmdSpoofing.asi + Registry/User32 + Dxgi=false)"
+    },
+    {
+      "exe": "witcher3.exe",
+      "route": "optiscaler",
+      "proxy": "dxgi.dll",
+      "fg_input": "dlssg",
+      "note": "巫师三 DX12：自动定位 bin/x64_dx12/witcher3.exe"
+    },
+    {
       "exe": "ds.exe",
       "route": "optiscaler",
       "proxy": "winhttp.dll",
-      "note": "Death Stranding 需使用 winhttp.dll 作为 OptiScaler 代理（安装器已自动处理）"
+      "fg_input": "upscaler",
+      "note": "Death Stranding 需使用 winhttp.dll 代理且无原生 DLSS-G，自动设置 FGInput=upscaler"
+    },
+    {
+      "exe": "re2.exe",
+      "route": "re-engine-presenter",
+      "re_profile": "re2",
+      "proxy": "dxgi.dll",
+      "dxgi_spoofing": "false",
+      "fg_input": "upscaler",
+      "note": "RE2 Remake DX12 无原生时间超分：推荐 REFramework pd-upscaler + 统一 DX12 管线。按 Insert 在 REFramework 中启用 Intel NR Presenter，Ctrl+Insert 调参。"
+    },
+    {
+      "exe": "re3.exe",
+      "route": "re-engine-presenter",
+      "re_profile": "re3",
+      "proxy": "dxgi.dll",
+      "dxgi_spoofing": "false",
+      "fg_input": "upscaler",
+      "note": "RE3 Remake DX12 无原生时间超分：推荐 REFramework pd-upscaler + 统一 DX12 管线。按 Insert 在 REFramework 中启用 Intel NR Presenter，Ctrl+Insert 调参。"
+    },
+    {
+      "exe": "re7.exe",
+      "route": "re-engine-presenter",
+      "re_profile": "re7",
+      "proxy": "dxgi.dll",
+      "dxgi_spoofing": "false",
+      "fg_input": "upscaler",
+      "note": "RE7 DX12 RT 版无原生时间超分：推荐 REFramework pd-upscaler + 统一 DX12 管线。按 Insert 在 REFramework 中启用 Intel NR Presenter，Ctrl+Insert 调参。"
     },
     {
       "exe": "re8.exe",
-      "route": "reshade",
-      "note": "RE8 如未启用原生超分推荐 ReShade + OptiHost（支持 DX12 真深度）"
+      "route": "re-engine-presenter",
+      "re_profile": "re8",
+      "proxy": "dxgi.dll",
+      "dxgi_spoofing": "false",
+      "fg_input": "upscaler",
+      "note": "RE8 村庄仅自带 FSR1：推荐 REFramework pd-upscaler + 统一 DX12 管线。按 Insert 在 REFramework 中启用 Intel NR Presenter，Ctrl+Insert 调参。"
+    },
+    {
+      "exe": "DevilMayCry5.exe",
+      "route": "re-engine-presenter",
+      "re_profile": "dmc5",
+      "proxy": "dxgi.dll",
+      "dxgi_spoofing": "false",
+      "fg_input": "upscaler",
+      "note": "鬼泣 5 DX12 无原生超分：推荐 REFramework pd-upscaler + 统一 DX12 管线。按 Insert 在 REFramework 中启用 Intel NR Presenter，Ctrl+Insert 调参。"
     },
     {
       "exe": "ForzaHorizon4.exe",
       "route": "reshade",
-      "note": "Forza Horizon 4 无原生 DLSS/FSR/XeSS，推荐 ReShade + OptiHost 或外部捕获"
+      "note": "Forza Horizon 4 无原生 DLSS/FSR/XeSS，推荐统一 DX12 管线（ReShade + AMD 光流）或外部捕获"
     }
   ]
 }

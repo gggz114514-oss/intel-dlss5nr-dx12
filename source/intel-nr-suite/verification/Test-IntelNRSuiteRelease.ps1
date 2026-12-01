@@ -13,7 +13,7 @@ $release = (Resolve-Path -LiteralPath $ReleaseRoot).Path
 $baseline = (Resolve-Path -LiteralPath $BaselineRoot).Path
 $files = @(Get-ChildItem -LiteralPath $release -Force -Recurse -File)
 $allowedPortableFiles = @(
-    'OptiHost.exe', 'OptiHostLauncher.exe',
+    'OptiHost.exe', 'OptiHostLauncher.exe', 'intel_nr_presenter.exe',
     'intel_nr_overlay.addon64', 'intel_nr_overlay.addon32',
     'nrvk_bridge.dll', 'intel_nr_extract.exe', 'bmg.zebin', 'ptl.zebin'
 )
@@ -22,7 +22,9 @@ $rejectExtensions = @(
     '.pt', '.pth', '.safetensors', '.spv', '.zip'
 )
 $unknownFiles = @($files | Where-Object {
-    $_.Extension -in $rejectExtensions -or
+    $relCheck = $_.FullName.Substring($release.Length + 1).Replace('\', '/')
+    $isAllowedB390Spv = ($relCheck -in @('nr-intel/b390/full/kernels.spv', 'nr-intel/b390/small/kernels.spv'))
+    ((-not $isAllowedB390Spv) -and ($_.Extension -in $rejectExtensions)) -or
     ($_.Extension -in @('.dll', '.exe', '.addon64', '.addon32', '.zebin') -and
         $_.Name -notin $allowedPortableFiles)
 })
@@ -66,12 +68,14 @@ $frozen = @{
 }
 $b390 = @{
     'nr-intel/b390/full/ptl.zebin' = '36AD58BCDE711BD7E5DD0B8DCC77CD3568DD1067EABBE6D1A7D52DD47CCE6B51'
+    'nr-intel/b390/full/kernels.spv' = '66F7D7E7326BEC0B4AA291BFF75A6B2862A6747A9CAEDF6F9B844E4EDF24114C'
     'nr-intel/b390/full/nrvk_bridge.dll' = 'B602D5709B55A20507040E3E77D33501A486FC04A812103647D52C2E04C08C3F'
     'nr-intel/b390/small/ptl.zebin' = '263895E111183377994F7E283E3EB0AE0B849C95CB96BE79C0C3C0E0064FE2EB'
+    'nr-intel/b390/small/kernels.spv' = 'FB75006151DCC5324E6D649A897238EDFB007D4ADAA404A5D45A418A6B8F0DE9'
     'nr-intel/b390/small/nrvk_bridge.dll' = '1C09FFBE26517F99EA6754332020C3E1DB6D06FCABBEC430D181D89393BEF8B8'
 }
 $diskFiles = @($files | ForEach-Object { $_.FullName.Substring($release.Length + 1).Replace('\', '/') })
-$actual = @($diskFiles | Where-Object { $_ -match '(?:^nr-intel/b390/|(?:^|/)(?:nrvk_bridge\.dll|(?:bmg|ptl)\.zebin)$)' })
+$actual = @($diskFiles | Where-Object { $_ -match '(?:^nr-intel/b390/|(?:^|/)(?:nrvk_bridge\.dll|(?:bmg|ptl)\.zebin|kernels\.spv)$)' })
 $hasB390 = [bool]($B390Extract -or ($diskFiles -match '^nr-intel/b390/|(?:^|/)ptl\.zebin$'))
 $expectedAssets = $frozen.Clone()
 if ($hasB390) {
@@ -93,7 +97,7 @@ $packageManifest = 'PACKAGE-MANIFEST.json'
 $receipt = @()
 foreach ($row in (Get-Content -LiteralPath (Join-Path $release $packageManifest) -Raw | ConvertFrom-Json)) { $receipt += $row }
 $listed = @($receipt | ForEach-Object { $_.path })
-if (($hasB390 -and $listed.Count -ne 41) -or
+if (($hasB390 -and $listed.Count -ne 46) -or
     (Compare-Object @($diskFiles | Where-Object { $_ -ne $packageManifest }) $listed)) {
     throw 'Package manifest does not account for all expected release files.'
 }
@@ -119,8 +123,9 @@ $spoofingPattern = '(?ms)^\[Spoofing\][^\S\r\n]*\r?\n.*?(?=^\[|\z)'
 $baselineIni = Get-Content -Raw -LiteralPath (Join-Path $baseline 'payload/OptiScaler.ini')
 $nativeConfig = Get-Content -Raw -LiteralPath (Join-Path $release 'config/OptiScaler-Native-Spoofing.ini')
 $baselineSpoofing = [regex]::Match($baselineIni, $spoofingPattern)
-if (!$baselineSpoofing.Success -or $nativeConfig -cne $baselineSpoofing.Value) {
-    throw 'Native compatibility settings do not match the frozen [Spoofing] section.'
+$expectedNativeSpoofing = if ($baselineSpoofing.Success) { [regex]::Replace($baselineSpoofing.Value, '(?m)^Dxgi=true(\r?)$', 'Dxgi=auto$1') } else { '' }
+if (!$baselineSpoofing.Success -or $nativeConfig -cne $expectedNativeSpoofing) {
+    throw 'Native compatibility settings do not match the expected [Spoofing] section (Dxgi=auto + frozen identity).'
 }
 $commonConfig = Get-Content -Raw -LiteralPath (Join-Path $release 'config/OptiScaler.ini')
 if ($commonConfig -match '(?im)^\[Spoofing\]|^Spoofed(DeviceId|GPUName)=') {
@@ -137,6 +142,7 @@ if ($SourceRoots.Count) {
 $expectedMachine = [ordered]@{
     'OptiHost.exe' = '8664'
     'OptiHostLauncher.exe' = '8664'
+    'intel_nr_presenter.exe' = '8664'
     'intel_nr_overlay.addon64' = '8664'
     'intel_nr_overlay.addon32' = '14C'
 }
@@ -148,7 +154,7 @@ foreach ($name in $expectedMachine.Keys) {
         throw "Unexpected PE machine for $name."
     }
 }
-foreach ($name in 'OptiHost.exe', 'OptiHostLauncher.exe') {
+foreach ($name in 'OptiHost.exe', 'OptiHostLauncher.exe', 'intel_nr_presenter.exe') {
     $file = Find-ReleaseFile $name
     $dependents = & $Dumpbin /nologo /dependents $file.FullName
     if ($LASTEXITCODE -ne 0) { throw "dumpbin /dependents failed for $name." }
@@ -203,7 +209,7 @@ if ($Archive) {
     EmptyWeightProfiles = 'full,small'
     FrozenRuntimeAssets = 'SHA256 match'
     PackageManifestEntries = $receipt.Count
-    B390IsolatedAssets = if ($hasB390) { 'SHA256 match (4 files)' } else { 'absent' }
+    B390IsolatedAssets = if ($hasB390) { 'SHA256 match (6 files)' } else { 'absent' }
     ReleasePowerShellAstErrors = 0
     ForbiddenSourceMatches = $sourceMatchCount
     SourceRootsChecked = $SourceRoots.Count

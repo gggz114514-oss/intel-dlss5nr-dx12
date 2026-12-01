@@ -1,5 +1,27 @@
 # Intel NR 版本说明
 
+## [v0.9.0-suite](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.0-suite)
+
+- **统一原生 DX12 Presenter 管线（`intel_nr_presenter.exe`）**（`Intel-NR-Suite.zip`，`47` 个文件 / `46` 项清单，`5,570,115` 字节；零第三方二进制、零外部着色器、零模型权重）：
+  - 原生 DX12 游戏继续保留 `optiscaler` 主路线；RE 引擎（`re-engine-presenter` / `re-engine-reshade`）、ReShade、Vulkan、DX9/DXVK、外部捕获及内置 MPC-HC 播放器全部统一收口至单一原生 DX12 Presenter，内置 **Intel NR + Stage 2 超分（Intel VSR / XeSS 2 / FSR4 XMX）+ Stage 3 帧生成（XeFG 2×/3×/4× + XeLL）+ 统一 ImGui 控制面板**；
+  - 旧版 `OptiHost.exe` 路线（`*-legacy` / `capture-legacy`）与 `re-engine`（OptiScaler 桥接）退居管理器右下角折叠项「实验 / 旧版选项」；统一管线游戏路线开放 `FSR4 XMX` 勾选框（未勾选传 `-Skip fsr4-xmx`）。
+- **RE 引擎原生喂帧、4× XeFG 满血修复与面板稳定性**：
+  - XeFG 在无黑边时直接使用源分辨率 MV 与深度（跳过冗余 1440p CS 对齐）；RE 喂帧采用 2-in-flight 有界背压、Present 后归还共享槽位与 `PresenterAck()` 实际序号确认，彻底消除启动卡帧与 4× 跳帧退化；
+  - 面板开关前先等待 Presentation Fence 排空再暂停 XeFG 并关闭 XeLL，修复面板高频切换触发 DX12 设备丢失（RE7 实测连续 53 个开关来回零设备丢失）；
+  - RE4 实测（Arc B580，`1280×720 → 2560×1440`，NR Full ON + FSR4 XMX 4.1.2X）：XeFG 2× 稳态 **109.9–110.1 FPS**（`BASE 55.0 FPS / 18.19 ms`，`resetCount=0`）、XeFG 4× 稳态 **188.5–191.6 FPS**（`BASE 47.1–47.9 FPS / 21.22 ms`，`resetCount=0`，`guides=1280x720`）。
+- **双光流并存与零浪费实时热切（AMD 光流 + ReShade `vort_Motion.fx`）**：
+  - 部署时两套光流资产全部就位，默认启用 **AMD 光流**（游戏端保留轻量 `DLSS5_Feed.fx` 提供真实深度，`vort_MotionEffects` 初始关闭），控制面板或启动器「控制」页热切光流时自动启停 `vort_MotionEffects`。
+- **启动器「控制」保底面板 + 内置 MPC-HC 迁移与长路径权重修复**：
+  - 管理器左侧新增「控制」页，支持枚举运行中 `intel_nr_presenter.exe` PID 与离线配置，一键远程呼出游戏内面板或原子热重载 `intel_nr_overlay.ini`；
+  - 内置 MPC-HC 自动从旧 `OptiHost` 迁移至 `intel_nr_presenter.exe` + AMD 光流（0 个 ReShade 着色器秒开），并统一为 NR manifest 传入 `\\?\` 扩展路径修复 >260 字符权重加载失败（150/150 全量可读；实机日志确认 NR Full + FSR 4.1.2X Lite Skip `1920×1080 → 2560×1440` + XeFG 2× `guide=AMD` 约 `30 → 60 FPS` 同开通过）。
+- **保留 BMG `v0.8.1` 冻结零回归与 B390 隔离后端**：4 个 BMG 冻结二进制与 6 个 B390 隔离资产均 100% 逐字节未变。
+- **门禁与自测**：`Test-IntelNRSuiteRelease.ps1 -Archive` **47 文件**全过（`ArchiveChecked=True`、`ForbiddenSourceMatches=0`、`ReleasePowerShellAstErrors=0`）、`-SelfTestXaml` 通过、离线双光流/播放器迁移/旧版卸载还原全过。
+- SHA256 校验：
+  - `Intel-NR-Suite.zip`: `eadcb9773c562418f05006804da659211a1e271bad7c24213351c0535914e6bb`
+  - `host/intel_nr_presenter.exe`: `291e89f45807269a0e80fb21f3f984e55412b0a1f11a442284ae14cb9890b1d4`
+  - `reshade/intel_nr_overlay.addon64`: `5486b14fe322ccfe4b6ad0c82e73f27b303f139dd5b18404cf187b47ab0e5531`
+  - `reshade/intel_nr_overlay.addon32`: `7d29b7ec638d3d6e8447696b18bde019f715261022f9381027ba463d18b9c7fa`
+
 ## [v0.8.2-suite](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.2-suite)
 
 - **新增 OptiScaler 三层代理 DLL 自动探测与手动选择**（`Intel-NR-Suite.zip`，`42` 个文件 / `41` 项清单，`4,066,459` 字节）：

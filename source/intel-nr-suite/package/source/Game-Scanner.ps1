@@ -1,4 +1,25 @@
-﻿function Load-CompatRules([string]$PackageRoot) {
+﻿function Set-IniSectionKey([string]$IniText, [string]$Section, [string]$Key, [string]$Value) {
+    $secEsc = [regex]::Escape($Section)
+    $keyEsc = [regex]::Escape($Key)
+    $secRx = "(?ims)(^\[$secEsc\][^\r\n]*(?:\r?\n|\z))(.*?)(?=^\[|\z)"
+    $m = [regex]::Match($IniText, $secRx)
+    if (-not $m.Success) {
+        return ($IniText.TrimEnd() + "`r`n[$Section]`r`n$Key=$Value`r`n")
+    }
+    $header = $m.Groups[1].Value
+    if (-not $header.EndsWith("`n")) { $header += "`r`n" }
+    $body = $m.Groups[2].Value
+    $keyRx = "(?im)^[^\S\r\n]*$keyEsc[^\S\r\n]*=[^\r\n]*"
+    if ($body -match $keyRx) {
+        $newBody = [regex]::Replace($body, $keyRx, "$Key=$Value")
+    } else {
+        $sep = if ($body -and -not $body.EndsWith("`n")) { "`r`n" } else { '' }
+        $newBody = $body + $sep + "$Key=$Value`r`n"
+    }
+    return $IniText.Substring(0, $m.Index) + $header + $newBody + $IniText.Substring($m.Index + $m.Length)
+}
+
+function Load-CompatRules([string]$PackageRoot) {
     $path = Join-Path $PackageRoot 'config\game-compat.json'
     if (Test-Path -LiteralPath $path -PathType Leaf) {
         return (Get-Content -Raw -LiteralPath $path -Encoding UTF8 | ConvertFrom-Json)
@@ -20,6 +41,46 @@
         skip_exe_patterns = @('unins', 'crash', 'prereq', 'redist', 'setup', 'updater', 'optihost')
         video_players = @('mpc-hc64.exe', 'mpc-hc.exe', 'mpc-hc-x64.exe', 'PotPlayerMini64.exe', 'PotPlayerMini.exe', 'mpv.exe')
         special_rules = @()
+    }
+}
+
+function Get-DependencyImportScript([string]$PackageRoot) {
+    $parent = Split-Path -Parent $PackageRoot
+    if ((Split-Path -Leaf $PackageRoot) -eq 'Intel-NR-Suite' -and (Split-Path -Leaf $parent) -eq 'release') {
+        # The checkout's cached runtime keeps its original deps tree byte-for-byte.
+        $source = Join-Path (Split-Path -Parent $parent) 'source\deps'
+        $script = Join-Path $source 'Import-Dependencies.ps1'
+        if ((Test-Path -LiteralPath $script -PathType Leaf) -and
+            (Test-Path -LiteralPath (Join-Path $source 'deps-sources.json') -PathType Leaf)) { return $script }
+    }
+    return (Join-Path $PackageRoot 'deps\Import-Dependencies.ps1')
+}
+
+function Read-DependencySources([string]$PackageRoot) {
+    $directory = Split-Path -Parent (Get-DependencyImportScript $PackageRoot)
+    Get-Content -Raw -LiteralPath (Join-Path $directory 'deps-sources.json') -Encoding UTF8 | ConvertFrom-Json
+}
+
+function Get-GameRuleByExe($CompatRules, [string]$ExeStem) {
+    if (-not $ExeStem) { return $null }
+    $leaf = $ExeStem + '.exe'
+    $CompatRules.special_rules | Where-Object exe -EQ $leaf | Select-Object -First 1
+}
+
+function Resolve-ReEngineProfile([string]$ExeStem, $CompatRules) {
+    $rule = Get-GameRuleByExe $CompatRules $ExeStem
+    if ($rule.re_profile) { return ([string]$rule.re_profile).ToLowerInvariant() }
+    switch ($ExeStem.ToLowerInvariant()) {
+        { $_ -in 're2','re3','re4','re7','re8' } { return $_ }
+        'devilmaycry5' { return 'dmc5' }
+        default { return 'custom' }
+    }
+}
+
+function Find-ReEnginePdPerf([string]$GameDir) {
+    foreach ($relative in 'reframework\plugins\PDPerfPlugin.dll','PDPerfPlugin.dll') {
+        $path = Join-Path $GameDir $relative
+        if ((Test-Path -LiteralPath $path -PathType Leaf) -and (Get-PeInfo $path).Bits -eq 64) { return $path }
     }
 }
 
@@ -600,7 +661,104 @@ function Find-GameMainExe([string]$RootDir, [string]$PreferredRel, $Compat) {
     return $top[0].FullName
 }
 
-function Analyze-TargetProgram([string]$ExePath, [string]$DisplayName, [string]$Source, $Compat, [string]$RootOverride = '', $OfficialCache = $null) {
+function Resolve-GameCoverArt([string]$Source, [string]$GameRoot, [string]$ExeDir, [string]$SteamRoot = '', [string]$SteamAppId = '', [string]$GogId = '') {
+    try {
+        # 1. Steam local librarycache (2:3 vertical posters first, then capsule/header)
+        if ($SteamRoot -and $SteamAppId) {
+            $lc = Join-Path $SteamRoot 'appcache\librarycache'
+            if (Test-Path -LiteralPath $lc -PathType Container) {
+                $steamCands = @(
+                    (Join-Path $lc "${SteamAppId}_library_600x900_2x.jpg"),
+                    (Join-Path $lc "${SteamAppId}_library_600x900.jpg"),
+                    (Join-Path $lc "${SteamAppId}_library_capsule.jpg"),
+                    (Join-Path $lc "$SteamAppId\library_600x900_2x.jpg"),
+                    (Join-Path $lc "$SteamAppId\library_600x900.jpg"),
+                    (Join-Path $lc "$SteamAppId\library_capsule.jpg"),
+                    (Join-Path $lc "${SteamAppId}_header.jpg"),
+                    (Join-Path $lc "$SteamAppId\header.jpg"),
+                    (Join-Path $lc "${SteamAppId}_library_hero.jpg"),
+                    (Join-Path $lc "$SteamAppId\library_hero.jpg")
+                )
+                foreach ($c in $steamCands) {
+                    if (Test-Path -LiteralPath $c -PathType Leaf) { return $c }
+                }
+                # Steam 2025+ nested hash subfolders under librarycache/<appid>/<hash>/library_capsule.jpg
+                $appSub = Join-Path $lc $SteamAppId
+                if (Test-Path -LiteralPath $appSub -PathType Container) {
+                    $nested = @(Get-ChildItem -LiteralPath $appSub -Recurse -File -ErrorAction SilentlyContinue |
+                        Where-Object { $_.Name -match '^(library_600x900|library_capsule|header)\.(jpg|png)$' } |
+                        Sort-Object { if ($_.Name -like 'library_600x900*') { 0 } elseif ($_.Name -like 'library_capsule*') { 1 } else { 2 } } |
+                        Select-Object -First 1)
+                    if ($nested.Count -gt 0) { return $nested[0].FullName }
+                }
+            }
+        }
+        # 2. GOG Galaxy local webcache
+        if ($GogId -and $env:ProgramData) {
+            $gogCache = Join-Path $env:ProgramData "GOG.com\Galaxy\webcache\$GogId"
+            if (Test-Path -LiteralPath $gogCache -PathType Container) {
+                $gImg = Get-ChildItem -LiteralPath $gogCache -Recurse -File -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Extension -in '.jpg', '.jpeg', '.png' -and $_.Length -ge 8192 } |
+                    Sort-Object Length -Descending | Select-Object -First 1
+                if ($gImg) { return $gImg.FullName }
+            }
+        }
+        # 3. Xbox / Store AppxManifest.xml logo or local Splash/Cover image in game root
+        foreach ($root in @($GameRoot, $ExeDir)) {
+            if (-not $root -or -not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+            $appx = Join-Path $root 'AppxManifest.xml'
+            if (Test-Path -LiteralPath $appx -PathType Leaf) {
+                $xmlRaw = Get-Content -Raw -LiteralPath $appx -Encoding UTF8 -ErrorAction SilentlyContinue
+                foreach ($rx in @('Square150x150Logo="([^"]+)"', 'Square44x44Logo="([^"]+)"', '<Logo>([^<]+)</Logo>', 'SplashScreen\s+Image="([^"]+)"')) {
+                    if ($xmlRaw -match $rx) {
+                        $logoPath = Join-Path $root ($Matches[1].Replace('/', '\'))
+                        if (Test-Path -LiteralPath $logoPath -PathType Leaf) { return $logoPath }
+                    }
+                }
+            }
+            foreach ($rel in @('cover.jpg', 'cover.png', 'poster.jpg', 'poster.png', 'Splash.bmp', 'Content\Splash\Splash.bmp', 'Content\Splash\Splash.png', 'Engine\Content\Splash\Splash.bmp')) {
+                $cand = Join-Path $root $rel
+                if (Test-Path -LiteralPath $cand -PathType Leaf) { return $cand }
+            }
+        }
+    } catch {}
+    return ''
+}
+
+function Read-CurrentSpoofingMode([string]$ExeDir) {
+    if (-not $ExeDir) { return 'auto' }
+    $hasAsi = Test-Path -LiteralPath (Join-Path $ExeDir 'plugins\AmdSpoofing.asi') -PathType Leaf
+    $statePath = Join-Path $ExeDir 'intel-nr-install.json'
+    if (Test-Path -LiteralPath $statePath -PathType Leaf) {
+        try {
+            $st = Get-Content -Raw -LiteralPath $statePath -Encoding UTF8 | ConvertFrom-Json
+            if ($st.PSObject.Properties['spoofing_mode'] -and $st.spoofing_mode -in @('auto', 'enhanced-asi', 'sl-only', 'full', 'off')) {
+                return [string]$st.spoofing_mode
+            }
+        } catch {}
+    }
+    $iniPath = Join-Path $ExeDir 'OptiScaler.ini'
+    if (Test-Path -LiteralPath $iniPath -PathType Leaf) {
+        try {
+            $raw = [IO.File]::ReadAllText($iniPath)
+            $sec = [regex]::Match($raw, '(?ims)^\[Spoofing\][^\r\n]*\r?\n(.*?)(?=^\[|\z)')
+            if ($sec.Success) {
+                $b = $sec.Groups[1].Value
+                $dxgi = if ($b -match '(?im)^\s*Dxgi\s*=\s*([^\s;#]+)') { $Matches[1].ToLowerInvariant() } else { 'auto' }
+                $sl = if ($b -match '(?im)^\s*StreamlineSpoofing\s*=\s*([^\s;#]+)') { $Matches[1].ToLowerInvariant() } else { 'true' }
+                $reg = if ($b -match '(?im)^\s*Registry\s*=\s*([^\s;#]+)') { $Matches[1].ToLowerInvariant() } else { 'false' }
+                if ($hasAsi -or $reg -eq 'true') { return 'enhanced-asi' }
+                if ($dxgi -eq 'false' -and $sl -eq 'false') { return 'off' }
+                if ($dxgi -eq 'false' -and $sl -eq 'true') { return 'sl-only' }
+                if ($dxgi -eq 'true') { return 'full' }
+                return 'auto'
+            }
+        } catch {}
+    }
+    return 'auto'
+}
+
+function Analyze-TargetProgram([string]$ExePath, [string]$DisplayName, [string]$Source, $Compat, [string]$RootOverride = '', $OfficialCache = $null, [string]$SteamRoot = '', [string]$SteamAppId = '', [string]$GogId = '') {
     $fullExe = (Resolve-Path -LiteralPath $ExePath).Path
     $exeDir = Split-Path -Parent $fullExe
     $scanRoot = if ($RootOverride -and (Test-Path -LiteralPath $RootOverride -PathType Container)) { $RootOverride } else { $exeDir }
@@ -700,6 +858,13 @@ function Analyze-TargetProgram([string]$ExePath, [string]$DisplayName, [string]$
                 $st = Get-Content -Raw -LiteralPath $stateFile | ConvertFrom-Json
                 if ($st.route) {
                     $installedRoute = [string]$st.route
+                    if ($installedRoute -in 'reshade-native', 'vulkan-native', 'dx9-native') {
+                        $installedRoute = $installedRoute -replace '-native$', ''
+                    } elseif ($installedRoute -in 'reshade', 'vulkan', 'dx9' -and
+                        ($st.presenter -eq 'optihost-legacy' -or
+                         (Test-Path -LiteralPath (Join-Path $exeDir 'Intel-NR-Suite\OptiHost.exe') -PathType Leaf))) {
+                        $installedRoute += '-legacy'
+                    }
                     $installState = "已安装 ($installedRoute)"
                 }
             } catch { }
@@ -739,7 +904,7 @@ function Analyze-TargetProgram([string]$ExePath, [string]$DisplayName, [string]$
 
     # Apply OptiScaler & ReShade official docs + anti-residue local detection
     $recRoute = 'reshade'
-    $reason = '默认 ReShade 注入转发至 OptiHost'
+    $reason = '默认 ReShade 转发至统一 DX12 Presenter'
     $apiSuggestedRoute = 'capture'
     if ($apis.Contains('Vulkan') -and -not $apis.Contains('DX12')) { $apiSuggestedRoute = 'vulkan' }
     elseif ($apis.Contains('DX9') -and -not $apis.Contains('DX12') -and -not $apis.Contains('DX11') -and -not $apis.Contains('DX10')) { $apiSuggestedRoute = 'dx9' }
@@ -794,10 +959,10 @@ function Analyze-TargetProgram([string]$ExePath, [string]$DisplayName, [string]$
     } elseif ($apis.Contains('DX12') -or $apis.Contains('DX11') -or $apis.Contains('DX10') -or $apis.Contains('DX11/DX12')) {
         $recRoute = 'reshade'
         $prefix = if ($OfficialCache) { '[OptiScaler未收录·ReShade官方API规则]' } else { '[本地防残留检测·未同步官网库]' }
-        $reason = "$prefix 无原生超分，推荐 ReShade (${bits}位) -> OptiHost"
+        $reason = "$prefix 无原生超分，推荐 ReShade (${bits}位) 与统一 DX12 Presenter"
     } elseif ($apis.Contains('OpenGL')) {
         $recRoute = 'capture'
-        $reason = '[ReShade官方API规则] OpenGL 推荐外部捕获（OBS/WGC + OptiHost）'
+        $reason = '[ReShade官方API规则] OpenGL 推荐外部捕获（OBS/WGC + 统一 DX12 Presenter）'
     } else {
         $recRoute = 'capture'
         $reason = '未明确图形接口，推荐外部捕获免注入试跑'
@@ -814,6 +979,9 @@ function Analyze-TargetProgram([string]$ExePath, [string]$DisplayName, [string]$
     }
 
     $proxyRec = Resolve-OptiProxyRecommendation $fullExe 'auto' $Compat $OfficialCache $name
+    $coverPath = Resolve-GameCoverArt -Source $Source -GameRoot $scanRoot -ExeDir $exeDir -SteamRoot $SteamRoot -SteamAppId $SteamAppId -GogId $GogId
+    $curSpoof = Read-CurrentSpoofingMode $exeDir
+    $hasAsi = Test-Path -LiteralPath (Join-Path $exeDir 'plugins\AmdSpoofing.asi') -PathType Leaf
 
     return [pscustomobject]@{
         Name = $name
@@ -825,6 +993,7 @@ function Analyze-TargetProgram([string]$ExePath, [string]$DisplayName, [string]$
         HasAntiCheat = $hasAc
         IsVideo = $isVideo
         RecommendedRoute = $recRoute
+        ReProfile = Resolve-ReEngineProfile ([IO.Path]::GetFileNameWithoutExtension($fullExe)) $Compat
         RecommendReason = $reason
         RecommendedProxy = $proxyRec.Proxy
         ProxySource = $proxyRec.Source
@@ -832,6 +1001,10 @@ function Analyze-TargetProgram([string]$ExePath, [string]$DisplayName, [string]$
         ProxyConflicts = @($proxyRec.Conflicts)
         InstallState = $installState
         InstalledRoute = $installedRoute
+        CurrentSpoofingMode = $curSpoof
+        HasAsiInstalled = $hasAsi
+        CoverPath = $coverPath
+        SteamAppId = $SteamAppId
         ExePath = $fullExe
         GameDir = $exeDir
     }
@@ -861,11 +1034,11 @@ function Scan-InstalledTargets([string]$PackageRoot, [string[]]$CustomPaths = @(
     $seenExe = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
 
     $addCandidate = {
-        param([string]$exe, [string]$title, [string]$src, [string]$rootDir)
+        param([string]$exe, [string]$title, [string]$src, [string]$rootDir, [string]$stRoot = '', [string]$stAppId = '', [string]$gogId = '')
         if (-not $exe -or -not (Test-Path -LiteralPath $exe -PathType Leaf)) { return }
         $norm = (Resolve-Path -LiteralPath $exe).Path
         if (-not $seenExe.Add($norm)) { return }
-        $results.Add((Analyze-TargetProgram -ExePath $norm -DisplayName $title -Source $src -Compat $compat -RootOverride $rootDir -OfficialCache $officialCache))
+        $results.Add((Analyze-TargetProgram -ExePath $norm -DisplayName $title -Source $src -Compat $compat -RootOverride $rootDir -OfficialCache $officialCache -SteamRoot $stRoot -SteamAppId $stAppId -GogId $gogId))
     }
 
     # 1. Steam libraries
@@ -895,7 +1068,7 @@ function Scan-InstalledTargets([string]$PackageRoot, [string[]]$CustomPaths = @(
                 if (-not $dir) { continue }
                 $gameRoot = Join-Path $lib (Join-Path 'common' $dir)
                 $exe = Find-GameMainExe -RootDir $gameRoot -PreferredRel '' -Compat $compat
-                if ($exe) { & $addCandidate $exe $name 'Steam' $gameRoot }
+                if ($exe) { & $addCandidate $exe $name 'Steam' $gameRoot $sr $appid '' }
             }
         }
     }
@@ -924,7 +1097,7 @@ function Scan-InstalledTargets([string]$PackageRoot, [string[]]$CustomPaths = @(
                 $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue
                 if ($p.path -and (Test-Path -LiteralPath $p.path -PathType Container)) {
                     $exe = if ($p.exe -and (Test-Path -LiteralPath $p.exe -PathType Leaf)) { $p.exe } else { Find-GameMainExe -RootDir $p.path -PreferredRel '' -Compat $compat }
-                    if ($exe) { & $addCandidate $exe $p.gameName 'GOG' $p.path }
+                    if ($exe) { & $addCandidate $exe $p.gameName 'GOG' $p.path '' '' ([string]$k.PSChildName) }
                 }
             }
         }
@@ -1002,8 +1175,9 @@ function Resolve-NrBackendProfile(
         catch { return 'default' }
     }
     $intel = @($Adapters | Where-Object { $_.ConfigManagerErrorCode -eq 0 -and $_.PNPDeviceID -match '^PCI\\VEN_8086&DEV_' })
-    $b390Id = '^PCI\\VEN_8086&DEV_B080(?:&|$)'
-    # With multiple Intel device types, the installer cannot know which adapter the application selects.
+    $b390Id = '^PCI\\VEN_8086&DEV_B0[0-9A-F]{2}(?:&|$)'
+    # Match the entire Panther Lake (0xB0xx) family used by the B390 C++ runtime;
+    # fall back to default only when mixed with non-B0xx Intel PCI GPUs (e.g. BMG eGPU).
     if (($intel.PNPDeviceID -match $b390Id) -and -not ($intel.PNPDeviceID -notmatch $b390Id)) { return 'b390' }
     return 'default'
 }

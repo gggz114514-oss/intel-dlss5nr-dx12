@@ -1,16 +1,16 @@
 # Intel DLSS5 NR — DX12 通用 / Intel NR Suite
 
-[English](README.md) · [下载 v0.8.2-suite 洁净发布包](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.2-suite) · [版本说明](RELEASE-NOTES.md) · [完整优化历程 (Vulkan → ESIMD)](docs/optimization/FULL-HISTORY.md) · [套件源码说明](source/intel-nr-suite/README.md)
+[English](README.md) · [下载 v0.9.0-suite 洁净发布包](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.0-suite) · [版本说明](RELEASE-NOTES.md) · [完整优化历程 (Vulkan → ESIMD)](docs/optimization/FULL-HISTORY.md) · [套件源码说明](source/intel-nr-suite/README.md)
 
-**[v0.8.2-suite 预发行版](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.8.2-suite)** 在冻结的 **v0.8.1 Arc BMG Level Zero ESIMD 基线** 与 **Arc B390 (`PCI\VEN_8086&DEV_B080`) 隔离专属后端**之上，新增 **OptiScaler 三层代理 DLL 自动探测与手动切换机制**（`Intel-NR-Suite.zip`，`42` 个文件，`4,066,459` 字节）：
+**[v0.9.0-suite 预发行版](https://github.com/gggz114514-oss/intel-dlss5nr-dx12/releases/tag/v0.9.0-suite)** 在冻结的 **v0.8.1 Arc BMG Level Zero ESIMD 基线**、**Arc B390 (`PCI\VEN_8086&DEV_B080`) 隔离专属后端** 与 **原生 DX12 OptiScaler 路线**之上，将所有非原生超分游戏（RE 引擎、DX10/11/12 ReShade、Vulkan、DX9）、外部捕获通道及内置视频播放器（MPC-HC）全面统一至自建原生 DX12 Presenter（`intel_nr_presenter.exe`）管线，并新增双光流实时热切与启动器「控制」保底面板（`Intel-NR-Suite.zip`，`47` 个文件 / `46` 项清单，`5,570,115` 字节）：
 
-- **OptiScaler 三层代理选择 + 深层 UE 扫描**：Route 1 不再写死 `dxgi.dll`，按「OptiScaler 官方 Wiki 兼容表自动提取（如 `winmm.dll` / `d3d12.dll` / `version.dll` / `winhttp.dll`）→ 本地静态 PE 导入/延迟导入与同目录冲突避让 → 默认 `dxgi.dll`」自动推荐，并在 CLI（`-ProxyDll`）与管理器界面（`代理` 下拉框）开放 7 个标准代理名自由切换；同时将 UE `*-Win64-Shipping.exe` 扫描深度扩展至 4 层，并严格保留在线反作弊高风险提醒（推荐零注入 `capture` 路线）；
-- **BMG 零回归 + B390 物理隔离**：4 个 BMG 冻结二进制（`runtime/nrvk_bridge.dll`、`nr-intel/full/bmg.zebin`、`nr-intel/small/{bmg.zebin,nrvk_bridge.dll}`）与 `v0.8.0-suite` **100% 逐字节一致**；仅当自动检测到单一启用的 `PCI\VEN_8086&DEV_B080`（或用户通过 `-NrBackend b390` / 管理器下拉框显式指定）时，才部署隔离目录 `nr-intel/b390/{full,small}/{ptl.zebin,nrvk_bridge.dll}`，多 Intel 显卡混合场景默认保守回退 BMG 冻结基线；
-- **纯洁净合规分发**：安装包与新增源码目录均**零第三方二进制、零外部着色器、零模型权重**（`nr-intel/*/assets/cold` 为空），外部组件全部在本地按需导入与缓存；
-- **全新图形化管理器与多路由安装**：双语深色 WPF 界面 `Intel-NR-Manager.cmd`，支持本地游戏/播放器扫描、代理 DLL 与后端选择、兼容警示，以及 **Route 1 (原生 DX12)**、**Route 2 (ReShade DX10–12 / Vulkan / DX9 via DXVK + 内置增强视频播放器 MPC-HC)**、**Route 3 (OBS / WGC 外部 1:1 窗口捕获)**、安全清单卸载与本地日志打包；
-- **v0.8.1 全分辨率加速与自由分辨率**：取消静态分分辨率图文件与 Vulkan SPV，改为运行期几何动态路由与自由内部高度滑块（支持原生以及任意缩放高度如 `600` / `720` / `900`），通用管线固定为 `NR → SR`。
+- **统一原生 DX12 Presenter 管线（`intel_nr_presenter.exe`）**：原生 DX12 游戏继续保留 `optiscaler` 主路线（含三层代理 DLL 探测与 4 层 UE 扫描）；RE 引擎（`re-engine-presenter` / `re-engine-reshade`）、ReShade、Vulkan、DX9/DXVK、外部捕获及内置 MPC-HC 播放器全部统一收口至单一原生 DX12 Presenter，原生集成 **Intel NR + Stage 2 超分（Intel VSR / XeSS 2 / FSR4 XMX）+ Stage 3 帧生成（XeFG 2×/3×/4× + XeLL）+ 统一 ImGui 控制面板**；旧版 `OptiHost.exe` 与 RE-Opti 路线退居右下角折叠实验项；
+- **RE 引擎原生喂帧与 2×/4× XeFG 满血修复**：`re-engine-presenter` 设为 RE2 / RE3 / RE4 / RE7 / RE8 / DMC5 默认推荐路线；XeFG 无黑边时直接吃源分辨率 MV 与深度（跳过冗余 1440p CS 对齐），配合 2-in-flight 有界背压与 `PresenterAck()` 实际序号确认，彻底消除启动卡帧与 4× 跳帧退化；面板开关前排空 Presentation Fence，连续 53 次高频开关面板零 DX12 设备丢失；
+- **双光流并存与零浪费实时热切**：ReShade 路线同时部署 AMD 光流与 `vort_Motion.fx`，默认启用 **AMD 光流**（游戏端保留轻量 `DLSS5_Feed.fx` 提供真实深度，`vort_MotionEffects` 初始关闭），在游戏内面板或启动器「控制」页热切光流模式时自动启停 `vort_MotionEffects`，无需重启或重装；
+- **启动器「控制」保底面板 + 内置 MPC-HC 迁移与长路径修复**：左侧新增「控制」页支持枚举运行中 PID 远程呼出游戏内面板并原子热重载 `intel_nr_overlay.ini`；内置 MPC-HC 播放器自动从旧 `OptiHost` 迁移至 `intel_nr_presenter.exe` + AMD 光流（0 个 ReShade 着色器秒开），并修复 260 字符以上深层路径加载 Intel NR 权重失败问题（统一 `\\?\` 扩展路径，150/150 全量可读）；
+- **BMG 零回归 + B390 物理隔离 + 纯洁净合规分发**：4 个 BMG 冻结二进制与 6 个 B390 隔离资产均与上版 **100% 逐字节一致**；安装包与源码目录均**零第三方二进制、零外部着色器、零模型权重**（`nr-intel/*/assets/cold` 为空），外部组件全部本地按需导入与缓存，支持 `F/D/B/L` 清单安全回滚与 AI 排障单导出。
 
-> **验证边界说明**：本版已通过 **66 项**离线安装回归、42 文件发布门禁与 XAML 自检；Arc B580 (BMG) 侧维持已验证的 `v0.8.1` 冻结内核。**Arc B390 实机硬件运行、各类具体游戏的多代理名实机加载及可选画质开关仍待对应环境实机验证**。
+> **实机验证与已知边界**：已通过 47 文件发布门禁（`ArchiveChecked=True`、`ForbiddenSourceMatches=0`）、`-SelfTestXaml` 与全套离线回归；Arc B580 实机已验证 **RE4 1280×720 → 2560×1440（NR Full + FSR4 XMX 4.1.2X）XeFG 2× 稳态 109.9–110.1 FPS（BASE 55.0 FPS / 18.19 ms，`resetCount=0`）、XeFG 4× 稳态 188.5–191.6 FPS（BASE 47.1–47.9 FPS / 21.22 ms，`resetCount=0`，`guides=1280x720`）**、**RE7 连续 53 次面板开关零设备丢失**，以及 **内置 MPC-HC 实测 NR Full + FSR 4.1.2X Lite Skip + XeFG 2×（`guide=AMD`，约 30 → 60 FPS）同开通过**。**Arc B390 真机硬件运行及带强反作弊网游场景仍待对应环境验证（反作弊网游请优先考虑零注入外部捕获路线）**。
 
 ---
 
@@ -22,10 +22,12 @@
 
 | 路由 | 适用场景 | 控制面板 / 入口热键 |
 | --- | --- | --- |
-| **Route 1 (`optiscaler`)** | 原生 x64 DirectX 12 游戏 | `Insert` 打开 OptiScaler 控制面板 |
-| **Route 2 (`reshade` / `vulkan` / `dx9`)** | ReShade DX10/11/12、Vulkan Layer、DX9 (DXVK) 与**内置增强视频播放器** (MPC-HC + ReShade + `OptiHost`) | `Home` 打开 ReShade；`Insert`（播放器中亦支持 `Ctrl+Shift+F10`）打开 OptiScaler 控制面板 |
-| **Route 3 (`capture`)** | 外部窗口 1:1 捕获通道（专用便携 OBS Bridge 或 WGC 回退） | `OptiHostLauncher.exe` 或 `--hwnd` / `--title` |
-| **卸载与诊断 (`remove` / `logs`)** | 基于 `F/D/B/L` 安装清单安全还原备份并在本地导出诊断 ZIP | `Install-IntelNR.ps1 -Route remove` / `-Route logs` |
+| **原生 DX12 (`optiscaler`)** | 原生 x64 DirectX 12 游戏（三层代理 DLL 选择） | `Insert` 打开 OptiScaler 控制面板 |
+| **RE 引擎原生 (`re-engine-presenter` / `re-engine-reshade`)** | Capcom RE 引擎游戏（RE2/RE3/RE4/RE7/RE8/DMC5，直连颜色/深度/MV/抖动） | `Ctrl+Insert` 打开 Presenter 面板（或在启动器「控制」页远程呼出） |
+| **统一 DX12 跨 API (`reshade` / `vulkan` / `dx9`)** | 非原生超分 DX10/11/12、Vulkan Layer、DX9 (DXVK) 与**内置增强视频播放器**（MPC-HC + `intel_nr_presenter.exe`） | `Insert` 打开 Presenter 面板、`Home` 打开 ReShade；面板或启动器「控制」页热切 AMD / ReShade 光流 |
+| **外部捕获 (`capture`)** | 外部窗口 1:1 捕获通道（WGC 或便携 OBS Bridge，统一走 `intel_nr_presenter.exe`） | 管理器「捕获」页启动，支持独立增强窗自由缩放与「控制」页热调 |
+| **实验 / 旧版 (`re-engine` / `*-legacy`)** | 折叠于管理器右下角「实验 / 旧版选项」，保留旧 `OptiHost` 兼容回退 | 按需勾选展开 |
+| **卸载与诊断 (`remove` / `logs`)** | 基于 `F/D/B/L` 安装清单安全还原备份并在本地导出诊断 ZIP / AI 排障单 | `Install-IntelNR.ps1 -Route remove` / `-Route logs` |
 
 ---
 

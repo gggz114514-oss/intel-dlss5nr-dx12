@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string]$Baseline,
     [Parameter(Mandatory)][string]$HostExe,
     [Parameter(Mandatory)][string]$Launcher,
+    [string]$PresenterExe = '',
     [Parameter(Mandatory)][string]$Addon64,
     [Parameter(Mandatory)][string]$Addon32,
     [string[]]$IntegrationConfig = @(),
@@ -27,9 +28,10 @@ function Allow([string]$from, [string]$to) {
     if ($files.Contains($to)) { throw "Duplicate release path: $to" }
     $files[$to] = (Resolve-Path -LiteralPath $from).Path
 }
-foreach ($name in @('Intel-NR-Manager.ps1', 'Intel-NR-Manager.cmd', 'Game-Scanner.ps1', 'config\game-compat.json', 'Install-IntelNR.ps1', 'Install-IntelNR.cmd', 'Install-Routes.ps1', 'README.txt', 'deps\Import-Dependencies.ps1', 'deps\deps-sources.json', 'deps\README-DEPS.txt', 'config\OptiScaler.ini', 'config\ReShade.ini', 'config\ReShadePreset.ini')) { Allow (Join-Path $source $name) $name }
+foreach ($name in @('Intel-NR-Manager.ps1', 'Intel-NR-Manager.cmd', 'Game-Scanner.ps1', 'Export-AiDiagnostics.ps1', 'TROUBLESHOOTING-AI-GUIDE.md', 'config\game-compat.json', 'Install-IntelNR.ps1', 'Install-IntelNR.cmd', 'Install-Routes.ps1', 'README.txt', 'deps\Import-Dependencies.ps1', 'deps\deps-sources.json', 'deps\README-DEPS.txt', 'config\OptiScaler.ini', 'config\ReShade.ini', 'config\ReShadePreset.ini')) { Allow (Join-Path $source $name) $name }
 Allow $HostExe 'host\OptiHost.exe'
 Allow $Launcher 'host\OptiHostLauncher.exe'
+if ($PresenterExe) { Allow $PresenterExe 'host\intel_nr_presenter.exe' }
 Allow $Addon64 'reshade\intel_nr_overlay.addon64'
 Allow $Addon32 'reshade\intel_nr_overlay.addon32'
 if ($License) { Allow $License 'LICENSE' }
@@ -48,6 +50,7 @@ if ($B390Extract) {
     $b390 = (Resolve-Path -LiteralPath $B390Extract).Path
     foreach ($p in @('full', 'small')) {
         Allow (Join-Path $b390 "$p\ptl.zebin") "nr-intel\b390\$p\ptl.zebin"
+        Allow (Join-Path $b390 "$p\kernels.spv") "nr-intel\b390\$p\kernels.spv"
         Allow (Join-Path $b390 "$p\nrvk_bridge.dll") "nr-intel\b390\$p\nrvk_bridge.dll"
     }
 }
@@ -78,9 +81,14 @@ foreach ($p in @('full', 'small')) {
     $modelFiles[$p] = @($entries | ForEach-Object { [ordered]@{ name = $_.Groups[1].Value; bytes = [long]$_.Groups[2].Value; sha256 = $_.Groups[3].Value } })
 }
 # Only the native game route receives the frozen compatibility identity.
+# Use Dxgi=auto so OptiScaler GameConfigs.cpp can disable DXGI spoofing on games
+# (e.g. Cyberpunk 2077, Where Winds Meet, Capcom titles) where Streamline spoofing
+# alone is required and Dxgi=true causes DEP/boot crashes, while generic games
+# keep OptiScaler's built-in DxgiSpoofing=true SoftDefault.
 $nativeIni = Get-Content -Raw -LiteralPath (Join-Path $baseline 'payload/OptiScaler.ini')
 $nativeSpoofing = [regex]::Match($nativeIni, '(?ms)^\[Spoofing\][^\S\r\n]*\r?\n.*?(?=^\[|\z)')
 if (!$nativeSpoofing.Success) { throw 'Frozen native OptiScaler [Spoofing] section is missing.' }
+$nativeSpoofingText = [regex]::Replace($nativeSpoofing.Value, '(?m)^Dxgi=true(\r?)$', 'Dxgi=auto$1')
 foreach ($rel in $files.Keys) {
     if ([IO.Path]::GetExtension($rel) -in '.ps1', '.ini', '.cmd', '.fx') {
         $text = Get-Content -Raw -LiteralPath $files[$rel]
@@ -100,7 +108,7 @@ $modelJson = Join-Path $out 'deps\model-files.json'
 $modelFiles | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $modelJson -Encoding UTF8
 $receipt += [ordered]@{ path = 'deps/model-files.json'; bytes = (Get-Item -LiteralPath $modelJson).Length; sha256 = (Get-FileHash -LiteralPath $modelJson -Algorithm SHA256).Hash }
 $nativeSpoofingPath = Join-Path $out 'config/OptiScaler-Native-Spoofing.ini'
-[IO.File]::WriteAllText($nativeSpoofingPath, $nativeSpoofing.Value)
+[IO.File]::WriteAllText($nativeSpoofingPath, $nativeSpoofingText)
 $receipt += [ordered]@{ path = 'config/OptiScaler-Native-Spoofing.ini'; bytes = (Get-Item -LiteralPath $nativeSpoofingPath).Length; sha256 = (Get-FileHash -LiteralPath $nativeSpoofingPath -Algorithm SHA256).Hash }
 $receipt | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $out 'PACKAGE-MANIFEST.json') -Encoding UTF8
 # ZipArchive includes directory entries; empty cold directories survive unpacking.

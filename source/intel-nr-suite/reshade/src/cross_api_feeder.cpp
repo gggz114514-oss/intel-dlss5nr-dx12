@@ -85,6 +85,7 @@ void Status(ovl::IntelNrOverlayIpc* ipc, const char* text)
 bool WaitFence(ID3D11Fence* fence, uint64_t value, DWORD timeout)
 {
     if (!value || fence->GetCompletedValue() >= value) return true;
+    if (timeout == 0) return false;
     if (!state.waitEvent) state.waitEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (!state.waitEvent) return false;
     ResetEvent(state.waitEvent);
@@ -454,7 +455,9 @@ bool Publish(effect_runtime* runtime, const Guides& guides, ovl::IntelNrOverlayI
     const auto index = static_cast<uint32_t>((sequence - 1) % ovl::kOverlaySlots);
     auto& slot = state.slots[index];
     // A timeout skips the frame. It never grants ownership of a busy slot.
-    if (!WaitFence(state.gameFence.Get(), slot.submitted, 1) || !WaitFence(state.hostFence.Get(), slot.submitted, 1)) return false;
+    const DWORD waitMs = ipc->reserved1 == 1 ? 0u : 1u;
+    if (!WaitFence(state.gameFence.Get(), slot.submitted, waitMs) ||
+        !WaitFence(state.hostFence.Get(), slot.submitted, waitMs)) return false;
     resource sources[kPlanes] = {runtime->get_current_back_buffer(), guides.motion,
         guides.flatDepth ? resource{0} : guides.depth, guides.preUi, guides.mask};
     for (unsigned p = 0; p < kPlanes; ++p)
