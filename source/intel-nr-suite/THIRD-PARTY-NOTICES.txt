@@ -14,6 +14,9 @@ https://github.com/Blinue/Magpie
 ReShade addon 使用 ReShade SDK。Copyright (C) Patrick Mours，BSD-3-Clause。其源码声明和许可证随对应 addon 源码保存。
 https://github.com/crosire/reshade
 
+统一原生 DX12 Presenter 控制面板使用 Dear ImGui。Copyright (c) 2014-2026 Omar Cornut，MIT License。
+https://github.com/ocornut/imgui
+
 AMD FidelityFX Optical Flow 源码采用 SDK v2.3.0，固定提交 60f4ea81909200d8542eca14dccb2628b763a9a3。使用的 Optical Flow 源文件保留 AMD 的 MIT 声明。
 https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v2.3.0
 

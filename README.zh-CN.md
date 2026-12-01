@@ -94,11 +94,35 @@
 
 ## 特别鸣谢与许可边界
 
-- **[望月 / mochizuki0323 — DLSSNR-AMD](https://github.com/mochizuki0323/DLSSNR-AMD)**：模型解包、网络组织、生产消费布局与输入处理基础（MIT）。
-- **[TheAutomatic — dlss-5-amd-project](https://github.com/TheAutomatic/dlss-5-amd-project)**：OPT 通用宿主、输入合同与面板集成基础（GPL-3.0）。
-- **Intel NR Suite 额外集成开源基础**（`source/intel-nr-suite/`）：`OptiCaptureHost`（MK-JH，GPL-3.0）、`Magpie / Magpie Experimental` 捕获节奏与引导逻辑（GPL-3.0）、`ReShade SDK`（BSD-3-Clause）、`AMD FidelityFX Optical Flow v2.3.0`（MIT）、`MinHook`（BSD-2-Clause）。
+本项目的实现离不开众多优秀开源社区项目与作者的探索与贡献，在此向所有上游作者致以诚挚感谢：
 
-详见 [LICENSES.md](LICENSES.md)、[source/intel-nr-suite/THIRD-PARTY-NOTICES.txt](source/intel-nr-suite/THIRD-PARTY-NOTICES.txt) 与 [致谢说明](docs/optimization/AMD-ATTRIBUTION.md)。社区项目与对应上游官方无隶属或背书关系。
+### 核心神经网络推理与上游宿主基石
+- **[望月 / mochizuki0323 — DLSSNR-AMD](https://github.com/mochizuki0323/DLSSNR-AMD)**（MIT）：模型解包、网络结构组织、生产者/消费者布局、输入处理与 Vulkan 队列参考。
+- **[TheAutomatic — dlss-5-amd-project](https://github.com/TheAutomatic/dlss-5-amd-project)**（GPL-3.0）：DX12 通用宿主、输入合同、资源生命周期与面板集成基础（亦延续其上游对 **Dagherbou**、**wilsjo2**、**MatheusGViana** 与 **neural-amd-opti** 的致谢）。
+- **[OptiScaler — optiscaler/OptiScaler](https://github.com/optiscaler/OptiScaler)**（GPL-3.0）：原生 DX12 超分/帧生成通用中间件、官方 Wiki 代理兼容表及插件生态。
+
+### 跨 API 捕获、光流、界面与挂载框架
+- **[crosire (Patrick Mours) — ReShade / ReShade SDK / reshade-shaders](https://github.com/crosire/reshade)**（BSD-3-Clause）：跨 DX9/10/11/12/Vulkan Add-on API 与通用着色器基础。
+- **[ocornut (Omar Cornut) — Dear ImGui](https://github.com/ocornut/imgui)**（MIT）：统一原生 DX12 Presenter 游戏内实时控制面板与监控 HUD 界面库。
+- **[MK-JH (tegraultra) — OptiCaptureHost](https://github.com/tegraultra/OptiCaptureHost)**（GPL-3.0）：外部承载宿主与跨进程帧消费架构基础。
+- **[Blinue — Magpie](https://github.com/Blinue/Magpie)** 与 **[SAOG0721 — Magpie Experimental](https://github.com/SAOG0721/Magpie)**（GPL-3.0）：窗口捕获节奏、重复帧检测与引导数据设计参考。
+- **[Tsuda Kageyu — MinHook](https://github.com/TsudaKageyu/minhook)**（含 Vyacheslav Patkov 的 HDE32/64，BSD-2-Clause）：轻量化 x64/x86 API Hook 库。
+- **[vortigern11 — vort_Shaders (`vort_Motion.fx`)](https://github.com/vortigern11/vort_Shaders)**：ReShade 侧运动矢量/光流着色器，与 AMD 光流共同构成双光流实时热切方案。
+- **[4lex4nder — ReshadeEffectShaderToggler (REST)](https://github.com/4lex4nder/ReshadeEffectShaderToggler)** 与 **[FransBouma — ShaderToggler](https://github.com/FransBouma/ShaderToggler)**：可选 UI/HUD 遮罩兼容插件生态。
+
+### RE 引擎原生接入生态
+- **[praydog — REFramework (`pd-upscaler`)](https://github.com/praydog/REFramework)** 与 **[TheRazerMD — REFramework pd-upscaler 构建](https://github.com/TheRazerMD/REFramework)**（MIT）：RE2 / RE3 / RE4 / RE7 / RE8 / DMC5 原生颜色、深度、运动矢量与抖动直连喂帧基础。
+- **[PureDark — UpscalerBasePlugin (`PDPerfPlugin.dll`)](https://www.nexusmods.com/site/mods/502)**：RE 引擎 TemporalUpscaler 桥接兼容接口生态。
+
+### 底层图形、超分/帧生成 SDK 与多媒体工具链
+- **[Intel — XeSS / XeFG / XeLL SDK](https://github.com/intel/xess)** 与 **oneAPI Level Zero / Intel Graphics Compiler (IGC)**：XeSS 2 超分、XeFG 2×/3×/4× 帧生成、XeLL 低延迟、Intel VSR 及 Level Zero ESIMD AOT 底层运行环境。
+- **[AMD GPUOpen — FidelityFX SDK v2.3.0](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK)**（MIT）：AMD FidelityFX Optical Flow 光流引导与 FSR 4 接口生态（亦感谢社区 FSR4 Intel XMX 适配贡献者）。
+- **[doitsujin — DXVK](https://github.com/doitsujin/dxvk)**（Zlib）：DirectX 9 经由 Vulkan 转译接入统一 DX12 管线。
+- **[Khronos Group — Vulkan Loader & Headers](https://github.com/KhronosGroup/Vulkan-Loader)**（Apache-2.0）：进程局部 Vulkan Layer 接入支持。
+- **[OBS Project — OBS Studio](https://github.com/obsproject/obs-studio)**（GPL-2.0）：外部捕获便携桥接通道。
+- **[clsid2 — MPC-HC](https://github.com/clsid2/mpc-hc)**（GPL-3.0）：内置增强视频播放器底座。
+
+详见 [LICENSES.md](LICENSES.md)、[source/intel-nr-suite/THIRD-PARTY-NOTICES.txt](source/intel-nr-suite/THIRD-PARTY-NOTICES.txt) 与 [致谢说明](docs/optimization/AMD-ATTRIBUTION.md)。社区项目与对应上游官方无隶属或背书关系；洁净发布包不重分发任何第三方二进制、着色器或模型权重。
 
 ---
 
